@@ -31,7 +31,7 @@ st.set_page_config(
 fragment_decorator = getattr(st, "fragment", lambda fn: fn)
 
 def get_logo_html():
-    """Carga Logo.jpeg desde el repositorio si existe, o muestra el isotipo vectorial de Salexito."""
+    """Carga Logo.jpeg desde el repositorio si existe, o muestra el isotipo de Salexito."""
     for candidate in ["Logo.jpeg", "logo.jpeg", "logo.png", "Logo.png", "assets/Logo.jpeg"]:
         if os.path.exists(candidate):
             try:
@@ -41,11 +41,7 @@ def get_logo_html():
                 return f'<img src="data:image/{ext};base64,{b64}" style="height:64px; width:auto; border-radius:14px; background:#ffffff; padding:4px; box-shadow:0 4px 12px rgba(15,23,42,0.08);"/>'
             except Exception:
                 pass
-    return """
-    <div style="width:60px; height:60px; border-radius:14px; background:linear-gradient(135deg,#f87171,#fb7185); display:flex; align-items:center; justify-content:center; font-size:30px; box-shadow:0 4px 12px rgba(248,113,113,0.3);">
-        ✏️
-    </div>
-    """
+    return '<div style="width:60px; height:60px; border-radius:14px; background:linear-gradient(135deg,#f87171,#fb7185); display:flex; align-items:center; justify-content:center; font-size:30px; flex-shrink:0; box-shadow:0 4px 12px rgba(248,113,113,0.3);">✏️</div>'
 
 # -----------------------------------------------------------------------------
 # ESTILOS GLOBALES (DISEÑO CORPORATIVO CLARO PAPELERÍA SALEXITO)
@@ -1038,34 +1034,20 @@ def parse_daily_excel(uploaded_file):
 # -----------------------------------------------------------------------------
 col_hdr1, col_hdr2 = st.columns([5, 1])
 with col_hdr1:
-    st.markdown(f"""
-    <div class="salexito-header">
-        <div class="salexito-brand">
-            {get_logo_html()}
-            <div>
-                <h1 class="salexito-title">Papelería Salexito — Gestión Contable</h1>
-                <p class="salexito-subtitle">Control de Caja, Balance General, Gastos y Cuentas por Pagar • Pereira</p>
-            </div>
-        </div>
-        <div class="status-pill">🟢 {db_type.upper()} • Sincronizado</div>
-    </div>
-    """, unsafe_allow_html=True)
-
-with col_hdr2:
-    st.write("")
-    if st.button("🔄 Actualizar Datos", use_container_width=True, help="Refresca los datos más recientes sincronizados desde Gmail/Supabase"):
-        st.cache_data.clear()
-        st.rerun()
-
-tabs = st.tabs([
-    "📊 Recuento Mensual",
-    "📥 Cargar Caja Diaria",
-    "💸 Gastos y Balance",
-    "📋 Presupuestos",
-    "📈 Métricas y Balance General",
-    "⚙️ Edición / Histórico",
-    "📓 Cuentas por Pagar"
-])
+    logo_html = get_logo_html()
+    header_html = (
+        f'<div class="salexito-header">'
+        f'<div class="salexito-brand">'
+        f'{logo_html}'
+        f'<div>'
+        f'<h1 class="salexito-title">Papelería Salexito — Gestión Contable</h1>'
+        f'<p class="salexito-subtitle">Control de Caja, Balance General, Gastos y Cuentas por Pagar • Pereira</p>'
+        f'</div>'
+        f'</div>'
+        f'<div class="status-pill">🟢 {db_type.upper()} • Sincronizado</div>'
+        f'</div>'
+    )
+    st.markdown(header_html, unsafe_allow_html=True)
 
 # =============================================================================
 # TAB 0: RECUENTO MENSUAL
