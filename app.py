@@ -60,9 +60,9 @@ st.markdown("""
     }
 
     .block-container {
-        padding-top: 1.5rem !important;
+        padding-top: 3rem !important;
         padding-bottom: 3rem !important;
-        max-width: 1380px !important;
+        max-width: 1400px !important;
     }
 
     div[data-baseweb="popover"],
@@ -211,7 +211,7 @@ st.markdown("""
         border: 1px solid #fde68a;
         border-left: 6px solid #f87171;
         border-radius: 16px;
-        padding: 18px 24px;
+        padding: 16px 22px;
         margin-bottom: 18px;
         display: flex;
         align-items: center;
@@ -227,7 +227,7 @@ st.markdown("""
     }
 
     .salexito-title {
-        font-size: 23px;
+        font-size: 22px;
         font-weight: 800;
         color: #0f172a !important;
         margin: 0;
@@ -256,17 +256,19 @@ st.markdown("""
         background-color: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
-        padding: 14px 16px;
+        padding: 14px 15px;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+        height: 100%;
     }
     .kpi-green { border-top: 4px solid #10b981; }
+    .kpi-teal { border-top: 4px solid #14b8a6; }
     .kpi-blue { border-top: 4px solid #0284c7; }
     .kpi-amber { border-top: 4px solid #f59e0b; }
     .kpi-rose { border-top: 4px solid #f43f5e; }
     .kpi-purple { border-top: 4px solid #8b5cf6; }
 
     .kpi-label {
-        font-size: 12.5px;
+        font-size: 12px;
         font-weight: 700;
         color: #64748b !important;
         text-transform: uppercase;
@@ -274,13 +276,13 @@ st.markdown("""
         margin-bottom: 4px;
     }
     .kpi-value {
-        font-size: 21px;
+        font-size: 20px;
         font-weight: 800;
         color: #0f172a !important;
         font-variant-numeric: tabular-nums;
     }
     .kpi-sub {
-        font-size: 12px;
+        font-size: 11.5px;
         color: #64748b !important;
         margin-top: 4px;
         font-weight: 500;
@@ -303,7 +305,7 @@ st.markdown("""
         padding: 11px 14px;
         font-weight: 700;
         text-align: left;
-        font-size: 12.5px;
+        font-size: 12px;
         text-transform: uppercase;
         letter-spacing: 0.03em;
     }
@@ -621,6 +623,10 @@ def decode_comprobante_json(comp_str):
         return None
 
 def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte=None):
+    """
+    Calcula el Balance General histórico, el arrastre de meses anteriores,
+    la suma exclusiva de los meses que cerraron en positivo y el patrimonio neto real.
+    """
     c_df = df_cierres.copy() if not df_cierres.empty else pd.DataFrame(columns=['fecha', 'total'])
     g_df = df_gastos.copy() if not df_gastos.empty else pd.DataFrame(columns=['fecha', 'monto'])
     d_df = df_deudas.copy() if not df_deudas.empty else pd.DataFrame(columns=['monto_total', 'monto_abonado', 'estado'])
@@ -637,9 +643,26 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
         g_df['mes_año'] = pd.Series(dtype=str)
         g_df['monto_abs'] = pd.Series(dtype=float)
 
+    ing_m = c_df.groupby('mes_año')['total'].sum().reset_index().rename(columns={'total': 'Ingresos'}) if not c_df.empty else pd.DataFrame(columns=['mes_año', 'Ingresos'])
+    gas_m = g_df.groupby('mes_año')['monto_abs'].sum().reset_index().rename(columns={'monto_abs': 'Gastos'}) if not g_df.empty else pd.DataFrame(columns=['mes_año', 'Gastos'])
+
+    df_mensual = pd.merge(ing_m, gas_m, on='mes_año', how='outer').fillna(0.0).sort_values('mes_año')
+    if not df_mensual.empty:
+        df_mensual['Flujo_Mes'] = df_mensual['Ingresos'] - df_mensual['Gastos']
+        df_mensual['Positivo_Mes'] = df_mensual['Flujo_Mes'].clip(lower=0.0)
+        df_mensual['Acum_Meses_Positivos'] = df_mensual['Positivo_Mes'].cumsum()
+        df_mensual['Ahorro_Acumulado_Global'] = df_mensual['Flujo_Mes'].cumsum()
+    else:
+        df_mensual = pd.DataFrame(columns=['mes_año', 'Ingresos', 'Gastos', 'Flujo_Mes', 'Positivo_Mes', 'Acum_Meses_Positivos', 'Ahorro_Acumulado_Global'])
+
     ingresos_totales = float(c_df['total'].sum()) if not c_df.empty else 0.0
     gastos_totales = float(g_df['monto_abs'].sum()) if not g_df.empty else 0.0
     balance_bruto_total = ingresos_totales - gastos_totales
+
+    # Suma exclusiva de todos los meses en positivo (histórico completo)
+    meses_pos_all = df_mensual[df_mensual['Flujo_Mes'] > 0] if not df_mensual.empty else pd.DataFrame()
+    total_meses_positivos_global = float(meses_pos_all['Flujo_Mes'].sum()) if not meses_pos_all.empty else 0.0
+    cant_meses_positivos_global = int(len(meses_pos_all))
 
     deudas_pendientes_total = 0.0
     if not d_df.empty:
@@ -652,6 +675,9 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
     saldo_anterior = 0.0
     ingresos_mes = 0.0
     gastos_mes = 0.0
+    total_meses_positivos_corte = total_meses_positivos_global
+    cant_meses_positivos_corte = cant_meses_positivos_global
+
     if mes_corte:
         ing_prev = float(c_df[c_df['mes_año'] < mes_corte]['total'].sum()) if not c_df.empty else 0.0
         gas_prev = float(g_df[g_df['mes_año'] < mes_corte]['monto_abs'].sum()) if not g_df.empty else 0.0
@@ -659,6 +685,11 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
 
         ingresos_mes = float(c_df[c_df['mes_año'] == mes_corte]['total'].sum()) if not c_df.empty else 0.0
         gastos_mes = float(g_df[g_df['mes_año'] == mes_corte]['monto_abs'].sum()) if not g_df.empty else 0.0
+
+        df_hasta_corte = df_mensual[df_mensual['mes_año'] <= mes_corte] if not df_mensual.empty else pd.DataFrame()
+        meses_pos_corte = df_hasta_corte[df_hasta_corte['Flujo_Mes'] > 0] if not df_hasta_corte.empty else pd.DataFrame()
+        total_meses_positivos_corte = float(meses_pos_corte['Flujo_Mes'].sum()) if not meses_pos_corte.empty else 0.0
+        cant_meses_positivos_corte = int(len(meses_pos_corte))
 
     flujo_mes = ingresos_mes - gastos_mes
     acumulado_al_cierre_mes = saldo_anterior + flujo_mes
@@ -673,7 +704,12 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
         "ingresos_mes": ingresos_mes,
         "gastos_mes": gastos_mes,
         "flujo_mes": flujo_mes,
-        "acumulado_al_cierre_mes": acumulado_al_cierre_mes
+        "acumulado_al_cierre_mes": acumulado_al_cierre_mes,
+        "total_meses_positivos_global": total_meses_positivos_global,
+        "cant_meses_positivos_global": cant_meses_positivos_global,
+        "total_meses_positivos_corte": total_meses_positivos_corte,
+        "cant_meses_positivos_corte": cant_meses_positivos_corte,
+        "df_mensual": df_mensual
     }
 
 # -----------------------------------------------------------------------------
@@ -1259,18 +1295,57 @@ with tabs[2]:
 
     bal = calcular_resumen_balance_general(df_cierres_bal, df_gastos_all, df_deudas_bal, mes_corte=mes_balance_sel)
 
-    b1, b2, b3, b4 = st.columns(4)
+    b1, b2, b3, b4, b5 = st.columns(5)
     color_prev = "kpi-green" if bal['saldo_anterior'] >= 0 else "kpi-rose"
-    b1.markdown(f'<div class="kpi-card {color_prev}"><div class="kpi-label">⏪ Ahorro Meses Anteriores</div><div class="kpi-value">{format_cop(bal["saldo_anterior"])}</div><div class="kpi-sub">Arrastre previo a {mes_balance_sel}</div></div>', unsafe_allow_html=True)
+    b1.markdown(f'<div class="kpi-card {color_prev}"><div class="kpi-label">⏪ Arrastre Meses Previos</div><div class="kpi-value">{format_cop(bal["saldo_anterior"])}</div><div class="kpi-sub">Saldo antes de {mes_balance_sel}</div></div>', unsafe_allow_html=True)
 
     color_mes = "kpi-green" if bal['flujo_mes'] >= 0 else "kpi-rose"
     b2.markdown(f'<div class="kpi-card {color_mes}"><div class="kpi-label">📅 Balance Solo {mes_balance_sel}</div><div class="kpi-value">{format_cop(bal["flujo_mes"])}</div><div class="kpi-sub">Ing: {format_cop(bal["ingresos_mes"])} | Gas: {format_cop(bal["gastos_mes"])}</div></div>', unsafe_allow_html=True)
 
+    b3.markdown(f'<div class="kpi-card kpi-teal"><div class="kpi-label">✨ Total Meses Positivos</div><div class="kpi-value">{format_cop(bal["total_meses_positivos_corte"])}</div><div class="kpi-sub">Suma de {bal["cant_meses_positivos_corte"]} mes(es) en verde</div></div>', unsafe_allow_html=True)
+
     color_acum = "kpi-blue" if bal['acumulado_al_cierre_mes'] >= 0 else "kpi-rose"
-    b3.markdown(f'<div class="kpi-card {color_acum}"><div class="kpi-label">💰 Ahorro Acumulado Total</div><div class="kpi-value">{format_cop(bal["acumulado_al_cierre_mes"])}</div><div class="kpi-sub">Caja neta acumulada (Sin deudas)</div></div>', unsafe_allow_html=True)
+    b4.markdown(f'<div class="kpi-card {color_acum}"><div class="kpi-label">💰 Balance Global (Sin Deudas)</div><div class="kpi-value">{format_cop(bal["acumulado_al_cierre_mes"])}</div><div class="kpi-sub">Todos los meses (+ y -)</div></div>', unsafe_allow_html=True)
 
     color_neto_real = "kpi-purple" if bal['balance_neto_con_deudas'] >= 0 else "kpi-rose"
-    b4.markdown(f'<div class="kpi-card {color_neto_real}"><div class="kpi-label">⚖️ Balance Neto Real</div><div class="kpi-value">{format_cop(bal["balance_neto_con_deudas"])}</div><div class="kpi-sub">Descontando deudas: -{format_cop(bal["deudas_pendientes_total"])}</div></div>', unsafe_allow_html=True)
+    b5.markdown(f'<div class="kpi-card {color_neto_real}"><div class="kpi-label">⚖️ Balance Neto Real</div><div class="kpi-value">{format_cop(bal["balance_neto_con_deudas"])}</div><div class="kpi-sub">Descontando deudas: -{format_cop(bal["deudas_pendientes_total"])}</div></div>', unsafe_allow_html=True)
+
+    # Desglose rápido de meses positivos vs negativos sin cambiar de pestaña
+    df_m_corte = bal["df_mensual"]
+    if not df_m_corte.empty:
+        df_m_corte = df_m_corte[df_m_corte['mes_año'] <= mes_balance_sel].copy()
+        st.write("")
+        with st.expander(f"📊 Ver desglose mes a mes hasta {mes_balance_sel} (Meses en positivo vs. negativo)"):
+            rows_mini = []
+            for _, rm in df_m_corte.iterrows():
+                flujo_v = float(rm['Flujo_Mes'])
+                es_pos = flujo_v > 0
+                c_flujo = "#059669" if es_pos else "#e11d48"
+                estado_txt = "✅ Positivo" if es_pos else "🔻 Negativo"
+                rows_mini.append(
+                    f'<tr>'
+                    f'<td style="font-weight:700;">{rm["mes_año"]}</td>'
+                    f'<td style="text-align:right;">{format_cop(rm["Ingresos"])}</td>'
+                    f'<td style="text-align:right;">{format_cop(rm["Gastos"])}</td>'
+                    f'<td style="text-align:right; font-weight:700; color:{c_flujo};">{format_cop(flujo_v)}</td>'
+                    f'<td style="text-align:right; font-weight:800; color:#0d9488;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
+                    f'<td style="text-align:center; font-size:12px;">{estado_txt}</td>'
+                    f'</tr>'
+                )
+            html_mini = (
+                '<div class="salexito-table-wrap"><table class="salexito-table">'
+                '<thead><tr style="background-color:#0f172a; color:#ffffff;">'
+                '<th>Mes</th>'
+                '<th style="text-align:right;">Ingresos</th>'
+                '<th style="text-align:right;">Gastos</th>'
+                '<th style="text-align:right;">Resultado Mes</th>'
+                '<th style="text-align:right;">Acumulado Solo Positivos</th>'
+                '<th style="text-align:center;">Estado</th>'
+                '</tr></thead><tbody>'
+                + "".join(rows_mini) +
+                '</tbody></table></div>'
+            )
+            st.markdown(html_mini, unsafe_allow_html=True)
 
     st.divider()
     st.subheader("💸 Registrar Gasto Mensual o Compra Grande")
@@ -1570,45 +1645,34 @@ with tabs[4]:
     bal_global = calcular_resumen_balance_general(df_cierres_m, df_gastos_m, df_deudas_m)
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📥 Ingresos Históricos</div><div class="kpi-value">{format_cop(bal_global["ingresos_totales"])}</div><div class="kpi-sub">Total facturado en caja</div></div>', unsafe_allow_html=True)
-    m2.markdown(f'<div class="kpi-card kpi-rose"><div class="kpi-label">📤 Gastos Históricos</div><div class="kpi-value">{format_cop(bal_global["gastos_totales"])}</div><div class="kpi-sub">Compras, arriendo y abonos</div></div>', unsafe_allow_html=True)
+    m1.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📥 Ingresos Históricos</div><div class="kpi-value">{format_cop(bal_global["ingresos_totales"])}</div><div class="kpi-sub">Gastos: {format_cop(bal_global["gastos_totales"])}</div></div>', unsafe_allow_html=True)
+    m2.markdown(f'<div class="kpi-card kpi-teal"><div class="kpi-label">✨ Acum. Meses Positivos</div><div class="kpi-value">{format_cop(bal_global["total_meses_positivos_global"])}</div><div class="kpi-sub">{bal_global["cant_meses_positivos_global"]} mes(es) en positivo</div></div>', unsafe_allow_html=True)
 
     c_bruto = "kpi-green" if bal_global['balance_bruto_total'] >= 0 else "kpi-rose"
-    m3.markdown(f'<div class="kpi-card {c_bruto}"><div class="kpi-label">🏦 Balance Sin Deudas</div><div class="kpi-value">{format_cop(bal_global["balance_bruto_total"])}</div><div class="kpi-sub">Ahorro acumulado en caja</div></div>', unsafe_allow_html=True)
-    m4.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">⏳ Deudas Pendientes</div><div class="kpi-value">{format_cop(bal_global["deudas_pendientes_total"])}</div><div class="kpi-sub">Saldo por pagar a terceros</div></div>', unsafe_allow_html=True)
+    m3.markdown(f'<div class="kpi-card {c_bruto}"><div class="kpi-label">🏦 Balance Sin Deudas</div><div class="kpi-value">{format_cop(bal_global["balance_bruto_total"])}</div><div class="kpi-sub">Arrastre neto (+ y -)</div></div>', unsafe_allow_html=True)
+    m4.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">⏳ Deudas Pendientes</div><div class="kpi-value">{format_cop(bal_global["deudas_pendientes_total"])}</div><div class="kpi-sub">Saldo por pagar</div></div>', unsafe_allow_html=True)
 
     c_neto = "kpi-purple" if bal_global['balance_neto_con_deudas'] >= 0 else "kpi-rose"
-    m5.markdown(f'<div class="kpi-card {c_neto}"><div class="kpi-label">💎 Balance Neto Real</div><div class="kpi-value">{format_cop(bal_global["balance_neto_con_deudas"])}</div><div class="kpi-sub">Caja acumulada - Deudas</div></div>', unsafe_allow_html=True)
+    m5.markdown(f'<div class="kpi-card {c_neto}"><div class="kpi-label">💎 Balance Neto Real</div><div class="kpi-value">{format_cop(bal_global["balance_neto_con_deudas"])}</div><div class="kpi-sub">Balance global - Deudas</div></div>', unsafe_allow_html=True)
 
     st.write("")
 
-    if not df_cierres_m.empty or not df_gastos_m.empty:
-        st.markdown("#### 🧾 Histórico Mensual y Arrastre de Ahorro Acumulado")
-        c_tmp = df_cierres_m.copy() if not df_cierres_m.empty else pd.DataFrame(columns=['fecha', 'total'])
-        g_tmp = df_gastos_m.copy() if not df_gastos_m.empty else pd.DataFrame(columns=['fecha', 'monto'])
-
-        c_tmp['mes'] = pd.to_datetime(c_tmp['fecha'], errors='coerce').dt.strftime('%Y-%m') if not c_tmp.empty else pd.Series(dtype=str)
-        g_tmp['mes'] = pd.to_datetime(g_tmp['fecha'], errors='coerce').dt.strftime('%Y-%m') if not g_tmp.empty else pd.Series(dtype=str)
-
-        ing_mes_df = c_tmp.groupby('mes')['total'].sum().reset_index().rename(columns={'total': 'Ingresos'}) if not c_tmp.empty else pd.DataFrame(columns=['mes', 'Ingresos'])
-        gas_mes_df = g_tmp.assign(monto_abs=g_tmp['monto'].abs()).groupby('mes')['monto_abs'].sum().reset_index().rename(columns={'monto_abs': 'Gastos'}) if not g_tmp.empty else pd.DataFrame(columns=['mes', 'Gastos'])
-
-        df_flujo = pd.merge(ing_mes_df, gas_mes_df, on='mes', how='outer').fillna(0.0).sort_values('mes')
-        df_flujo['Flujo_Mes'] = df_flujo['Ingresos'] - df_flujo['Gastos']
-        df_flujo['Ahorro_Acumulado'] = df_flujo['Flujo_Mes'].cumsum()
-
+    df_flujo = bal_global["df_mensual"]
+    if not df_flujo.empty:
+        st.markdown("#### 🧾 Histórico Mensual: Ganancias por Mes vs. Balance Acumulado")
         rows_flujo = []
         for _, r in df_flujo.iterrows():
             c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#e11d48"
-            c_a = "#0284c7" if r['Ahorro_Acumulado'] >= 0 else "#e11d48"
+            c_a = "#0284c7" if r['Ahorro_Acumulado_Global'] >= 0 else "#e11d48"
             signo = "+" if r['Flujo_Mes'] > 0 else ""
             rows_flujo.append(
                 f'<tr>'
-                f'<td style="font-weight:700;">{r["mes"]}</td>'
+                f'<td style="font-weight:700;">{r["mes_año"]}</td>'
                 f'<td style="text-align:right;">{format_cop(r["Ingresos"])}</td>'
                 f'<td style="text-align:right;">{format_cop(r["Gastos"])}</td>'
                 f'<td style="text-align:right; font-weight:700; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
-                f'<td style="text-align:right; font-weight:800; color:{c_a};">{format_cop(r["Ahorro_Acumulado"])}</td>'
+                f'<td style="text-align:right; font-weight:800; color:#0d9488;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
+                f'<td style="text-align:right; font-weight:800; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
                 f'</tr>'
             )
 
@@ -1619,7 +1683,8 @@ with tabs[4]:
             '<th style="text-align:right;">Ingresos Caja</th>'
             '<th style="text-align:right;">Gastos Mes</th>'
             '<th style="text-align:right;">Resultado del Mes (+/-)</th>'
-            '<th style="text-align:right;">Ahorro Acumulado (Arrastre)</th>'
+            '<th style="text-align:right;">Acum. Solo Meses Positivos</th>'
+            '<th style="text-align:right;">Balance Acumulado Global</th>'
             '</tr></thead><tbody>'
             + "".join(rows_flujo) +
             '</tbody></table></div>'
@@ -1630,11 +1695,11 @@ with tabs[4]:
 
         col_g_left, col_g_right = st.columns([1.4, 1])
         with col_g_left:
-            st.markdown("#### 📊 Evolución Mensual: Ingresos vs. Gastos y Ahorro")
+            st.markdown("#### 📊 Evolución Mensual: Ingresos, Gastos y Acumulado Positivo")
             fig_evo = go.Figure()
-            fig_evo.add_trace(go.Bar(x=df_flujo['mes'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#10b981'))
-            fig_evo.add_trace(go.Bar(x=df_flujo['mes'], y=df_flujo['Gastos'], name='Gastos', marker_color='#f43f5e'))
-            fig_evo.add_trace(go.Scatter(x=df_flujo['mes'], y=df_flujo['Ahorro_Acumulado'], name='Ahorro Acumulado', mode='lines+markers', line=dict(color='#0284c7', width=3)))
+            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#10b981'))
+            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#f43f5e'))
+            fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. Meses Positivos', mode='lines+markers', line=dict(color='#0d9488', width=3)))
             fig_evo.update_layout(
                 barmode='group', plot_bgcolor='white', paper_bgcolor='white',
                 font=dict(color='#0f172a'), margin=dict(l=10, r=10, t=25, b=10),
@@ -1654,6 +1719,8 @@ with tabs[4]:
 
         if not df_cierres_m.empty:
             st.divider()
+            c_tmp = df_cierres_m.copy()
+            c_tmp['mes'] = pd.to_datetime(c_tmp['fecha'], errors='coerce').dt.strftime('%Y-%m')
             meses_m_disp = sorted(c_tmp['mes'].dropna().unique())
             mes_sel_graf = st.selectbox("📅 Ver Facturación Día a Día del Mes:", meses_m_disp, index=len(meses_m_disp)-1, key="metricas_mes_diario")
             df_c_graf = c_tmp[c_tmp['mes'] == mes_sel_graf].copy()
