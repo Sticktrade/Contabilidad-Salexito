@@ -4,6 +4,7 @@ import openpyxl
 import re
 import os
 import json
+import html
 import base64
 from datetime import datetime, date
 import plotly.express as px
@@ -21,304 +22,799 @@ from reportlab.lib import colors
 # CONFIGURACIÓN DE PÁGINA Y UTILIDADES DE COMPATIBILIDAD
 # -----------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Papelería Salexito | Contabilidad y Caja",
-    page_icon="✏️",
+    page_title="Papelería Salexito | Contabilidad",
+    page_icon="📊",
     layout="wide",
     initial_sidebar_state="collapsed"
 )
 
 fragment_decorator = getattr(st, "fragment", lambda fn: fn)
 
+
+def esc(val):
+    """Escapa texto dinámico para renderizado seguro en tablas HTML."""
+    return html.escape("" if val is None or pd.isna(val) else str(val))
+
+
+def format_cop(val):
+    """Formato contable COP con signo correcto (-$50.000)."""
+    try:
+        num = float(val)
+        if abs(num) < 0.5:
+            return "$0"
+        sign = "-" if num < 0 else ""
+        return f"{sign}${abs(num):,.0f}".replace(",", ".")
+    except Exception:
+        return "$0"
+
+
 def get_logo_html():
-    """Carga Logo.jpeg desde el repositorio si existe, o muestra el isotipo de Salexito."""
+    """Carga Logo.jpeg desde el repositorio si existe, o muestra el monograma PS."""
     for candidate in ["Logo.jpeg", "logo.jpeg", "logo.png", "Logo.png", "assets/Logo.jpeg"]:
         if os.path.exists(candidate):
             try:
                 with open(candidate, "rb") as f:
                     b64 = base64.b64encode(f.read()).decode("utf-8")
                 ext = "png" if candidate.lower().endswith(".png") else "jpeg"
-                return f'<img src="data:image/{ext};base64,{b64}" style="height:64px; width:auto; border-radius:14px; background:#ffffff; padding:4px; box-shadow:0 4px 12px rgba(15,23,42,0.08);"/>'
+                return (
+                    f'<img src="data:image/{ext};base64,{b64}" '
+                    f'style="height:44px; width:44px; object-fit:contain; border-radius:10px; '
+                    f'background:#ffffff; border:1px solid #e5e7eb; padding:3px; flex-shrink:0;"/>'
+                )
             except Exception:
                 pass
-    return '<div style="width:60px; height:60px; border-radius:14px; background:linear-gradient(135deg,#f87171,#fb7185); display:flex; align-items:center; justify-content:center; font-size:30px; flex-shrink:0; box-shadow:0 4px 12px rgba(248,113,113,0.3);">✏️</div>'
+    return (
+        '<div style="width:42px; height:42px; border-radius:10px; background:#0f172a; '
+        'color:#ffffff; display:flex; align-items:center; justify-content:center; '
+        'font-size:15px; font-weight:700; letter-spacing:0.04em; flex-shrink:0;">PS</div>'
+    )
+
+
+def render_kpi_grid(cards, cols_class="kpi-grid-5"):
+    """Renderiza tarjetas KPI con CSS Grid responsivo (se ajusta a cualquier monitor)."""
+    parts = [f'<div class="kpi-grid {cols_class}">']
+    for c in cards:
+        accent = c.get("accent", "slate")
+        label = esc(c.get("label", ""))
+        value = esc(c.get("value", "$0"))
+        sub = c.get("sub", "")
+        val_color = c.get("value_color", "#0f172a")
+        sub_html = f'<div class="kpi-sub">{esc(sub)}</div>' if sub else ""
+        parts.append(
+            f'<div class="kpi-card kpi-{accent}">'
+            f'<div class="kpi-label"><span class="kpi-dot dot-{accent}"></span>{label}</div>'
+            f'<div class="kpi-value" style="color:{val_color};">{value}</div>'
+            f'{sub_html}'
+            f'</div>'
+        )
+    parts.append('</div>')
+    st.markdown("".join(parts), unsafe_allow_html=True)
+
+
+def apply_chart_theme(fig, height=340, legend_top=True):
+    """Aplica estilo visual unificado minimalista a gráficos Plotly."""
+    layout_kwargs = dict(
+        height=height,
+        plot_bgcolor="#ffffff",
+        paper_bgcolor="#ffffff",
+        font=dict(family="Inter, -apple-system, BlinkMacSystemFont, sans-serif", color="#334155", size=12),
+        margin=dict(l=8, r=8, t=36 if legend_top else 24, b=12),
+        xaxis=dict(showgrid=False, linecolor="#e5e7eb", tickfont=dict(color="#64748b", size=11)),
+        yaxis=dict(showgrid=True, gridcolor="#f1f5f9", zerolinecolor="#e2e8f0", tickfont=dict(color="#64748b", size=11)),
+        hoverlabel=dict(bgcolor="#0f172a", bordercolor="#0f172a", font=dict(color="#ffffff", size=12))
+    )
+    if legend_top:
+        layout_kwargs["legend"] = dict(
+            orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
+            font=dict(size=11.5, color="#475569"), bgcolor="rgba(0,0,0,0)"
+        )
+    fig.update_layout(**layout_kwargs)
+    return fig
+
 
 # -----------------------------------------------------------------------------
-# ESTILOS GLOBALES (DISEÑO CORPORATIVO CLARO PAPELERÍA SALEXITO)
+# SISTEMA DE DISEÑO GLOBAL (MINIMALISTA, CORPORATIVO Y FLUIDO PARA PANTALLAS EXTERNAS)
 # -----------------------------------------------------------------------------
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-    :root, body, html {
-        color-scheme: light !important;
-        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
-    }
+:root {
+    --sx-bg: #f4f6f9;
+    --sx-surface: #ffffff;
+    --sx-surface-subtle: #f8fafc;
+    --sx-border: #e5e7eb;
+    --sx-border-strong: #cbd5e1;
+    --sx-text: #0f172a;
+    --sx-text-secondary: #475569;
+    --sx-text-muted: #64748b;
+    --sx-primary: #1d4ed8;
+    --sx-primary-hover: #1e40af;
+    --sx-emerald: #059669;
+    --sx-emerald-hover: #047857;
+    --sx-rose: #be123c;
+    --sx-amber: #b45309;
+    --sx-teal: #0f766e;
+    --sx-slate: #334155;
+    --sx-radius: 12px;
+    --sx-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+    --sx-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+    color-scheme: light !important;
+}
 
-    html, body, [data-testid="stAppViewContainer"], .main, .stApp {
-        background-color: #f8fafc !important;
-        color: #0f172a !important;
-    }
+html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .stApp {
+    background-color: var(--sx-bg) !important;
+    color: var(--sx-text) !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+    overflow-x: hidden !important;
+    -webkit-font-smoothing: antialiased;
+}
 
-    .block-container {
-        padding-top: 3rem !important;
-        padding-bottom: 3rem !important;
-        max-width: 1400px !important;
-    }
+[data-testid="stDecoration"] {
+    display: none !important;
+}
 
-    div[data-baseweb="popover"],
-    div[data-baseweb="calendar"],
-    div[data-baseweb="menu"],
-    div[role="dialog"] {
-        background-color: #ffffff !important;
-        color: #0f172a !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 12px !important;
-        box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.12) !important;
-    }
+[data-testid="stHeader"] {
+    background: transparent !important;
+    height: 2.25rem !important;
+}
 
-    div[data-baseweb="calendar"] * {
-        color: #0f172a !important;
-        background-color: transparent !important;
-    }
+/* Ajuste fluido para laptops, 1080p, 1440p, 4K y ultrawide */
+.block-container,
+[data-testid="stMainBlockContainer"],
+[data-testid="stAppViewBlockContainer"],
+.main .block-container {
+    width: 100% !important;
+    max-width: min(96vw, 2100px) !important;
+    margin: 0 auto !important;
+    padding: 2.6rem clamp(1rem, 2.4vw, 2.5rem) 3rem clamp(1rem, 2.4vw, 2.5rem) !important;
+    box-sizing: border-box !important;
+}
 
-    div[data-baseweb="calendar"] button {
-        color: #0f172a !important;
-        background-color: #ffffff !important;
-    }
+/* Tipografía base limpia */
+h1, h2, h3, h4, h5, p, span, div {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
 
-    div[data-baseweb="calendar"] button:hover {
-        background-color: #e0f2fe !important;
-        color: #0284c7 !important;
-    }
+.sx-section-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--sx-text);
+    letter-spacing: -0.015em;
+    margin: 0.25rem 0 0.15rem 0;
+}
 
-    div[data-baseweb="calendar"] [aria-selected="true"] {
-        background-color: #0284c7 !important;
-        color: #ffffff !important;
-    }
+.sx-section-sub {
+    font-size: 0.8125rem;
+    color: var(--sx-text-muted);
+    margin: 0 0 0.85rem 0;
+}
 
-    div[data-testid="stDateInput"] input,
-    div[data-testid="stDateInput"] > div,
-    div[data-baseweb="select"] > div,
-    div[data-baseweb="input"],
-    input, textarea {
-        background-color: #ffffff !important;
-        color: #0f172a !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 10px !important;
-    }
+.sx-card-heading {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--sx-text);
+    margin: 0 0 0.65rem 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
 
-    div[data-baseweb="select"] span, div[data-baseweb="select"] div {
-        color: #0f172a !important;
-    }
+/* Barra superior unificada */
+[data-testid="stHorizontalBlock"]:has(.sx-topbar) {
+    background-color: var(--sx-surface);
+    border: 1px solid var(--sx-border);
+    border-radius: 14px;
+    padding: 12px 18px;
+    margin-bottom: 18px;
+    box-shadow: var(--sx-shadow-sm);
+    align-items: center !important;
+    gap: 1rem;
+}
 
-    label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p, label p {
-        color: #1e293b !important;
-        font-weight: 600 !important;
-        font-size: 13.5px !important;
-    }
+.sx-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    width: 100%;
+    flex-wrap: wrap;
+}
 
-    .stTabs [data-baseweb="tab-list"] {
-        background-color: #ffffff !important;
-        border-radius: 14px !important;
-        padding: 6px !important;
-        gap: 6px !important;
-        border: 1px solid #e2e8f0 !important;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+.sx-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.sx-brand-text {
+    min-width: 0;
+}
+
+.sx-title {
+    font-size: clamp(1.05rem, 1.3vw, 1.25rem);
+    font-weight: 700;
+    color: var(--sx-text) !important;
+    margin: 0;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+
+.sx-subtitle {
+    font-size: 0.8rem;
+    color: var(--sx-text-muted) !important;
+    margin: 2px 0 0 0;
+    font-weight: 400;
+    line-height: 1.3;
+}
+
+.sx-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background-color: #ecfdf5;
+    color: #065f46 !important;
+    border: 1px solid #a7f3d0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.sx-status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: #10b981;
+    display: inline-block;
+}
+
+/* Navegación por pestañas (estilo línea inferior SaaS) */
+.stTabs [data-baseweb="tab-list"] {
+    background-color: transparent !important;
+    border: none !important;
+    border-bottom: 1px solid var(--sx-border) !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    gap: 2px !important;
+    box-shadow: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    flex-wrap: nowrap !important;
+    scrollbar-width: thin;
+}
+
+.stTabs [data-baseweb="tab-border"] {
+    display: none !important;
+}
+
+.stTabs [data-baseweb="tab-highlight"] {
+    background-color: var(--sx-primary) !important;
+    height: 2px !important;
+    border-radius: 2px !important;
+}
+
+.stTabs [data-baseweb="tab"] {
+    background-color: transparent !important;
+    border: none !important;
+    border-radius: 8px 8px 0 0 !important;
+    padding: 10px 15px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.stTabs [data-baseweb="tab"] p,
+.stTabs [data-baseweb="tab"] [data-testid="stMarkdownContainer"] p {
+    color: var(--sx-text-muted) !important;
+    font-weight: 500 !important;
+    font-size: 0.84rem !important;
+    margin: 0 !important;
+}
+
+.stTabs [data-baseweb="tab"]:hover {
+    background-color: rgba(15, 23, 42, 0.03) !important;
+}
+
+.stTabs [data-baseweb="tab"]:hover p,
+.stTabs [data-baseweb="tab"]:hover [data-testid="stMarkdownContainer"] p {
+    color: var(--sx-text) !important;
+}
+
+.stTabs [data-baseweb="tab"][aria-selected="true"] {
+    background-color: transparent !important;
+    box-shadow: none !important;
+}
+
+.stTabs [data-baseweb="tab"][aria-selected="true"] p,
+.stTabs [data-baseweb="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p {
+    color: var(--sx-primary) !important;
+    font-weight: 600 !important;
+}
+
+/* Espacio limpio tras las pestañas */
+.stTabs [data-baseweb="tab-panel"] {
+    padding-top: 1.15rem !important;
+}
+
+/* Grilla responsiva de KPIs */
+.kpi-grid {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    margin: 0.25rem 0 1rem 0;
+}
+
+.kpi-grid-5 { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
+.kpi-grid-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.kpi-grid-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpi-grid-1 { grid-template-columns: 1fr; margin: 0; }
+
+@media (min-width: 1360px) {
+    .kpi-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .kpi-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.kpi-card {
+    background-color: var(--sx-surface);
+    border: 1px solid var(--sx-border);
+    border-radius: var(--sx-radius);
+    padding: 15px 16px;
+    box-shadow: var(--sx-shadow-sm);
+    min-width: 0;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.kpi-card:hover {
+    border-color: var(--sx-border-strong);
+    box-shadow: var(--sx-shadow-md);
+}
+
+.kpi-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: var(--sx-text-muted) !important;
+    text-transform: uppercase;
+    letter-spacing: 0.045em;
+    margin-bottom: 8px;
+    line-height: 1.25;
+}
+
+.kpi-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.dot-green  { background-color: #10b981; }
+.dot-teal   { background-color: #0d9488; }
+.dot-blue   { background-color: #2563eb; }
+.dot-amber  { background-color: #d97706; }
+.dot-rose   { background-color: #e11d48; }
+.dot-slate  { background-color: #475569; }
+
+.kpi-value {
+    font-size: clamp(1.1rem, 1.32vw, 1.42rem);
+    font-weight: 700;
+    color: var(--sx-text) !important;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kpi-sub {
+    font-size: 0.74rem;
+    color: var(--sx-text-muted) !important;
+    margin-top: 6px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+
+/* Tablas contables minimalistas */
+.salexito-table-wrap {
+    background: var(--sx-surface);
+    border: 1px solid var(--sx-border);
+    border-radius: var(--sx-radius);
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 560px;
+    box-shadow: var(--sx-shadow-sm);
+    width: 100%;
+}
+
+.salexito-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.82rem;
+    color: var(--sx-text);
+}
+
+.salexito-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background-color: var(--sx-surface-subtle);
+    color: var(--sx-text-muted);
+    padding: 10px 14px;
+    font-weight: 600;
+    text-align: left;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--sx-border);
+    white-space: nowrap;
+}
+
+.salexito-table tbody td {
+    padding: 10px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    font-variant-numeric: tabular-nums;
+    color: #1e293b;
+    vertical-align: middle;
+}
+
+.salexito-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.salexito-table tbody tr:hover td {
+    background-color: #f8fafc;
+}
+
+.salexito-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background-color: #f8fafc;
+    border-top: 2px solid var(--sx-border-strong);
+    padding: 11px 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--sx-text);
+    white-space: nowrap;
+}
+
+.num-right {
+    text-align: right !important;
+    white-space: nowrap;
+}
+
+.badge-ok {
+    display: inline-block;
+    background-color: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.badge-pending {
+    display: inline-block;
+    background-color: #fff1f2;
+    color: #9f1239;
+    border: 1px solid #fecdd3;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.badge-file {
+    display: inline-block;
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 0.67rem;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+.abono-chip {
+    display: inline-block;
+    background-color: #f8fafc;
+    border: 1px solid var(--sx-border);
+    border-radius: 6px;
+    padding: 2px 7px;
+    margin: 2px 4px 2px 0;
+    font-size: 0.73rem;
+    color: #334155;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* Tarjeta contenedora para gráficos Plotly y paneles */
+[data-testid="stPlotlyChart"] {
+    background-color: var(--sx-surface);
+    border: 1px solid var(--sx-border);
+    border-radius: var(--sx-radius);
+    padding: 10px 12px 4px 12px;
+    box-shadow: var(--sx-shadow-sm);
+}
+
+/* Tablas interactivas (DataEditor / DataFrame) */
+[data-testid="stDataFrame"],
+[data-testid="stDataEditor"] {
+    background-color: var(--sx-surface);
+    border: 1px solid var(--sx-border);
+    border-radius: var(--sx-radius);
+    overflow: hidden;
+    box-shadow: var(--sx-shadow-sm);
+}
+
+/* Formularios y Expanders como paneles elevados limpios */
+[data-testid="stForm"] {
+    background-color: var(--sx-surface) !important;
+    border: 1px solid var(--sx-border) !important;
+    border-radius: var(--sx-radius) !important;
+    padding: 18px 20px !important;
+    box-shadow: var(--sx-shadow-sm) !important;
+}
+
+[data-testid="stExpander"] {
+    background-color: var(--sx-surface) !important;
+    border: 1px solid var(--sx-border) !important;
+    border-radius: var(--sx-radius) !important;
+    box-shadow: var(--sx-shadow-sm) !important;
+    overflow: hidden;
+}
+
+[data-testid="stExpander"] summary {
+    padding: 11px 16px !important;
+    font-weight: 600 !important;
+    font-size: 0.85rem !important;
+    color: var(--sx-text) !important;
+    background-color: var(--sx-surface) !important;
+}
+
+[data-testid="stExpander"] summary:hover {
+    background-color: var(--sx-surface-subtle) !important;
+}
+
+/* Campos de entrada (SIN doble borde) */
+div[data-baseweb="input"],
+div[data-baseweb="base-input"],
+div[data-baseweb="select"] > div,
+div[data-testid="stDateInput"] > div > div {
+    background-color: var(--sx-surface) !important;
+    border: 1px solid var(--sx-border-strong) !important;
+    border-radius: 8px !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+div[data-baseweb="input"]:focus-within,
+div[data-baseweb="base-input"]:focus-within,
+div[data-baseweb="select"] > div:focus-within {
+    border-color: var(--sx-primary) !important;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12) !important;
+}
+
+div[data-baseweb="input"] input,
+div[data-baseweb="base-input"] input,
+div[data-testid="stDateInput"] input,
+input, textarea {
+    border: none !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
+    color: var(--sx-text) !important;
+    font-size: 0.84rem !important;
+}
+
+div[data-baseweb="select"] span,
+div[data-baseweb="select"] div {
+    color: var(--sx-text) !important;
+    font-size: 0.84rem !important;
+}
+
+div[data-baseweb="popover"],
+div[data-baseweb="calendar"],
+div[data-baseweb="menu"],
+div[role="dialog"] {
+    background-color: #ffffff !important;
+    color: var(--sx-text) !important;
+    border: 1px solid var(--sx-border) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.12) !important;
+}
+
+div[data-baseweb="calendar"] * {
+    color: var(--sx-text) !important;
+    background-color: transparent !important;
+}
+
+div[data-baseweb="calendar"] button:hover {
+    background-color: #eff6ff !important;
+    color: var(--sx-primary) !important;
+}
+
+div[data-baseweb="calendar"] [aria-selected="true"] {
+    background-color: var(--sx-primary) !important;
+    color: #ffffff !important;
+}
+
+[data-testid="stNumberInput"] button {
+    background-color: var(--sx-surface-subtle) !important;
+    border: none !important;
+    border-left: 1px solid var(--sx-border) !important;
+    color: var(--sx-text-secondary) !important;
+}
+
+[data-testid="stNumberInput"] button:hover {
+    background-color: #e2e8f0 !important;
+    color: var(--sx-text) !important;
+}
+
+label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
+    color: var(--sx-text-secondary) !important;
+    font-weight: 500 !important;
+    font-size: 0.78rem !important;
+    margin-bottom: 3px !important;
+}
+
+/* Botones corporativos limpios */
+button[kind="primary"],
+button[data-testid="stBaseButton-primary"],
+[data-testid="stFormSubmitButton"] button,
+[data-testid="stBaseButton-primaryFormSubmit"] {
+    background-color: var(--sx-emerald) !important;
+    background-image: none !important;
+    color: #ffffff !important;
+    border: 1px solid var(--sx-emerald) !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 0.83rem !important;
+    padding: 0.48rem 1rem !important;
+    box-shadow: var(--sx-shadow-sm) !important;
+    white-space: nowrap !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+button[kind="primary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stFormSubmitButton"] button:hover,
+[data-testid="stBaseButton-primaryFormSubmit"]:hover {
+    background-color: var(--sx-emerald-hover) !important;
+    border-color: var(--sx-emerald-hover) !important;
+}
+
+button[kind="primary"] *,
+button[data-testid="stBaseButton-primary"] *,
+[data-testid="stFormSubmitButton"] button * {
+    color: #ffffff !important;
+}
+
+div.stButton > button[kind="secondary"],
+button[data-testid="stBaseButton-secondary"] {
+    background-color: var(--sx-surface) !important;
+    color: var(--sx-text) !important;
+    border: 1px solid var(--sx-border-strong) !important;
+    border-radius: 8px !important;
+    font-weight: 500 !important;
+    font-size: 0.82rem !important;
+    padding: 0.45rem 0.9rem !important;
+    box-shadow: var(--sx-shadow-sm) !important;
+    white-space: nowrap !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+div.stButton > button[kind="secondary"]:hover,
+button[data-testid="stBaseButton-secondary"]:hover {
+    background-color: var(--sx-surface-subtle) !important;
+    border-color: #94a3b8 !important;
+}
+
+[data-testid="stDownloadButton"] button {
+    background-color: var(--sx-primary) !important;
+    background-image: none !important;
+    color: #ffffff !important;
+    border: 1px solid var(--sx-primary) !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+    padding: 0.48rem 1rem !important;
+    white-space: nowrap !important;
+    box-shadow: var(--sx-shadow-sm) !important;
+}
+
+[data-testid="stDownloadButton"] button:hover {
+    background-color: var(--sx-primary-hover) !important;
+    border-color: var(--sx-primary-hover) !important;
+}
+
+[data-testid="stDownloadButton"] button * {
+    color: #ffffff !important;
+}
+
+/* Dropzone de archivos minimalista */
+[data-testid="stFileUploaderDropzone"] {
+    background-color: var(--sx-surface) !important;
+    border: 1px dashed #94a3b8 !important;
+    border-radius: 10px !important;
+    padding: 14px !important;
+}
+
+[data-testid="stFileUploaderDropzone"]:hover {
+    border-color: var(--sx-primary) !important;
+    background-color: #f8fafc !important;
+}
+
+[data-testid="stFileUploaderDropzone"] * {
+    color: var(--sx-text-secondary) !important;
+    font-size: 0.82rem !important;
+}
+
+/* Separadores discretos */
+hr {
+    border: none !important;
+    border-top: 1px solid var(--sx-border) !important;
+    margin: 1.4rem 0 !important;
+}
+
+/* Alertas limpias */
+[data-testid="stAlert"] {
+    border-radius: 10px !important;
+    border: 1px solid var(--sx-border) !important;
+    font-size: 0.83rem !important;
+}
+
+/* Scrollbar sutil */
+.salexito-table-wrap::-webkit-scrollbar,
+.stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.salexito-table-wrap::-webkit-scrollbar-thumb,
+.stTabs [data-baseweb="tab-list"]::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+.salexito-table-wrap::-webkit-scrollbar-track,
+.stTabs [data-baseweb="tab-list"]::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* Apilado limpio en pantallas estrechas o ventana dividida */
+@media (max-width: 960px) {
+    [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
     }
-
-    .stTabs [data-baseweb="tab"] {
-        background-color: transparent !important;
-        border: 1px solid transparent !important;
-        border-radius: 10px !important;
-        padding: 9px 16px !important;
-        transition: all 0.15s ease !important;
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"],
+    [data-testid="stHorizontalBlock"] > [data-testid="column"] {
+        min-width: 100% !important;
+        width: 100% !important;
+        flex: 1 1 100% !important;
     }
-
-    .stTabs [data-baseweb="tab"] [data-testid="stMarkdownContainer"] p {
-        color: #475569 !important;
-        font-weight: 700 !important;
-        font-size: 13.5px !important;
+    .block-container,
+    [data-testid="stMainBlockContainer"] {
+        padding: 2.2rem 1rem 2rem 1rem !important;
     }
-
-    .stTabs [data-baseweb="tab"]:hover {
-        background-color: #f1f5f9 !important;
-    }
-
-    .stTabs [data-baseweb="tab"]:hover [data-testid="stMarkdownContainer"] p {
-        color: #0f172a !important;
-    }
-
-    .stTabs [data-baseweb="tab"][aria-selected="true"] {
-        background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
-        box-shadow: 0 3px 10px rgba(2, 132, 199, 0.25) !important;
-    }
-
-    .stTabs [data-baseweb="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p {
-        color: #ffffff !important;
-    }
-
-    button[kind="primary"],
-    div.stButton > button[kind="primary"],
-    button[data-testid="stFormSubmitButton"] > button,
-    [data-testid="stFormSubmitButton"] button {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
-        color: #ffffff !important;
-        border: none !important;
-        border-radius: 10px !important;
-        font-weight: 700 !important;
-        padding: 0.5rem 1.1rem !important;
-        box-shadow: 0 3px 10px rgba(16, 185, 129, 0.22) !important;
-    }
-
-    button[kind="primary"] *,
-    [data-testid="stFormSubmitButton"] button * {
-        color: #ffffff !important;
-    }
-
-    div.stButton > button[kind="secondary"] {
-        background-color: #ffffff !important;
-        color: #0f172a !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 10px !important;
-        font-weight: 600 !important;
-    }
-
-    [data-testid="stDownloadButton"] button {
-        background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
-        color: #ffffff !important;
-        border: none !important;
-        border-radius: 10px !important;
-        font-weight: 700 !important;
-    }
-
-    [data-testid="stDownloadButton"] button * {
-        color: #ffffff !important;
-    }
-
-    [data-testid="stFileUploaderDropzone"] {
-        background-color: #ffffff !important;
-        border: 2px dashed #38bdf8 !important;
-        border-radius: 14px !important;
-    }
-
-    [data-testid="stFileUploaderDropzone"] * {
-        color: #334155 !important;
-    }
-
-    .salexito-header {
-        background: linear-gradient(120deg, #ffffff 0%, #fffbeb 55%, #fff1f2 100%);
-        border: 1px solid #fde68a;
-        border-left: 6px solid #f87171;
-        border-radius: 16px;
-        padding: 16px 22px;
-        margin-bottom: 18px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 16px;
-        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
-    }
-
-    .salexito-brand {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-    }
-
-    .salexito-title {
-        font-size: 22px;
-        font-weight: 800;
-        color: #0f172a !important;
-        margin: 0;
-        letter-spacing: -0.02em;
-    }
-
-    .salexito-subtitle {
-        font-size: 13.5px;
-        color: #475569 !important;
-        margin: 3px 0 0 0;
-        font-weight: 500;
-    }
-
-    .status-pill {
-        background-color: #ecfdf5;
-        color: #047857 !important;
-        border: 1px solid #a7f3d0;
-        padding: 6px 14px;
-        border-radius: 999px;
-        font-size: 12.5px;
-        font-weight: 700;
-        white-space: nowrap;
-    }
-
-    .kpi-card {
-        background-color: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        padding: 14px 15px;
-        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
-        height: 100%;
-    }
-    .kpi-green { border-top: 4px solid #10b981; }
-    .kpi-teal { border-top: 4px solid #14b8a6; }
-    .kpi-blue { border-top: 4px solid #0284c7; }
-    .kpi-amber { border-top: 4px solid #f59e0b; }
-    .kpi-rose { border-top: 4px solid #f43f5e; }
-    .kpi-purple { border-top: 4px solid #8b5cf6; }
-
-    .kpi-label {
-        font-size: 12px;
-        font-weight: 700;
-        color: #64748b !important;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        margin-bottom: 4px;
-    }
-    .kpi-value {
-        font-size: 20px;
-        font-weight: 800;
-        color: #0f172a !important;
-        font-variant-numeric: tabular-nums;
-    }
-    .kpi-sub {
-        font-size: 11.5px;
-        color: #64748b !important;
-        margin-top: 4px;
-        font-weight: 500;
-    }
-
-    .salexito-table-wrap {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 14px;
-        overflow-x: auto;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-    }
-    .salexito-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 13.5px;
-        color: #0f172a;
-    }
-    .salexito-table th {
-        padding: 11px 14px;
-        font-weight: 700;
-        text-align: left;
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-    }
-    .salexito-table td {
-        padding: 10px 14px;
-        border-top: 1px solid #f1f5f9;
-        font-variant-numeric: tabular-nums;
-    }
-    .salexito-table tr:hover td {
-        background-color: #f8fafc;
-    }
+}
 </style>
 """, unsafe_allow_html=True)
+
 
 # -----------------------------------------------------------------------------
 # CONEXIÓN SEGURA A BASE DE DATOS (POOLING + CACHÉ)
@@ -348,20 +844,16 @@ def get_db_engine():
     else:
         return create_engine("sqlite:///papeleria.db"), "sqlite", "Sin configurar SUPABASE_URL en Secrets."
 
+
 engine, db_type, conn_error = get_db_engine()
 
 if conn_error and "SUPABASE_URL" in st.secrets:
-    st.error(f"⚠️ Error al conectar a Supabase:\n\n{conn_error}")
+    st.error(f"Error al conectar a Supabase:\n\n{conn_error}")
+
 
 # -----------------------------------------------------------------------------
 # UTILIDADES DE NORMALIZACIÓN Y DEDUPLICACIÓN DE ABONOS
 # -----------------------------------------------------------------------------
-def format_cop(val):
-    try:
-        return f"${float(val):,.0f}".replace(",", ".")
-    except Exception:
-        return "$0"
-
 def parse_historial_pagos(hist_str):
     """Extrae pares únicos (fecha, monto) ordenados por fecha sin permitir duplicados."""
     if not hist_str or pd.isna(hist_str):
@@ -384,8 +876,10 @@ def parse_historial_pagos(hist_str):
     pagos_unicos.sort(key=lambda x: x[0])
     return pagos_unicos
 
+
 def format_historial_pagos(pagos_list):
     return " | ".join(f"{f}: {format_cop(m)}" for f, m in pagos_list)
+
 
 def limpiar_abonos_duplicados_db():
     """Limpia abonos duplicados históricos en `cuentas_por_pagar` y `gastos_mensuales`."""
@@ -394,7 +888,10 @@ def limpiar_abonos_duplicados_db():
             if db_type == "postgres":
                 conn.execute(text("SET search_path TO public;"))
 
-            rows = conn.execute(text("SELECT id, mes_origen, concepto, monto_total, monto_abonado, historial_pagos, estado FROM cuentas_por_pagar ORDER BY id ASC")).fetchall()
+            rows = conn.execute(text(
+                "SELECT id, mes_origen, concepto, monto_total, monto_abonado, historial_pagos, estado "
+                "FROM cuentas_por_pagar ORDER BY id ASC"
+            )).fetchall()
             for r in rows:
                 d_id, mes_orig, concepto, m_tot, m_abo, hist_raw, est_actual = r
                 m_tot = float(m_tot or 0.0)
@@ -403,7 +900,11 @@ def limpiar_abonos_duplicados_db():
                 nuevo_abo = float(sum(m for _, m in pagos_unicos)) if pagos_unicos else float(m_abo or 0.0)
                 nuevo_est = "Saldada" if nuevo_abo >= (m_tot - 0.01) and m_tot > 0 else "Pendiente"
 
-                if pagos_unicos and (nuevo_hist != (hist_raw or "") or abs(nuevo_abo - float(m_abo or 0.0)) > 0.01 or nuevo_est != est_actual):
+                if pagos_unicos and (
+                    nuevo_hist != (hist_raw or "")
+                    or abs(nuevo_abo - float(m_abo or 0.0)) > 0.01
+                    or nuevo_est != est_actual
+                ):
                     conn.execute(text("""
                         UPDATE cuentas_por_pagar
                         SET monto_abonado = :abo, estado = :est, historial_pagos = :hist
@@ -438,6 +939,7 @@ def limpiar_abonos_duplicados_db():
                 conn.execute(text("DELETE FROM gastos_mensuales WHERE id = :id"), ids_borrar)
     except Exception:
         pass
+
 
 @st.cache_resource
 def init_db_once():
@@ -534,7 +1036,9 @@ def init_db_once():
         st.warning(f"Aviso inicializando tablas: {ex}")
     return True
 
+
 init_db_once()
+
 
 # -----------------------------------------------------------------------------
 # CONSULTAS CACHEADAS DE ALTO RENDIMIENTO
@@ -547,6 +1051,7 @@ def load_cierres_diarios():
     except Exception:
         return pd.DataFrame(columns=['fecha', 'efectivo', 'nequi', 'daviplata', 'banco', 'total', 'observaciones'])
 
+
 @st.cache_data(ttl=120)
 def load_transacciones_diarias():
     try:
@@ -554,6 +1059,7 @@ def load_transacciones_diarias():
             return pd.read_sql_query(text("SELECT * FROM transacciones_diarias"), conn)
     except Exception:
         return pd.DataFrame(columns=['id', 'fecha', 'concepto', 'cantidad', 'codigo', 'ingreso', 'gastos', 'saldo'])
+
 
 @st.cache_data(ttl=120)
 def load_gastos_ligeros():
@@ -568,6 +1074,7 @@ def load_gastos_ligeros():
     except Exception:
         return pd.DataFrame(columns=['id', 'fecha', 'concepto', 'monto', 'categoria', 'tiene_comprobante'])
 
+
 @st.cache_data(ttl=120)
 def load_presupuestos_all():
     try:
@@ -575,6 +1082,7 @@ def load_presupuestos_all():
             return pd.read_sql_query(text("SELECT * FROM presupuestos_mensuales ORDER BY id ASC"), conn)
     except Exception:
         return pd.DataFrame(columns=['id', 'mes', 'concepto', 'valor_inicial', 'valor_final'])
+
 
 @st.cache_data(ttl=120)
 def load_cuentas_por_pagar():
@@ -587,6 +1095,7 @@ def load_cuentas_por_pagar():
     except Exception:
         return pd.DataFrame(columns=['id', 'mes_origen', 'concepto', 'monto_total', 'monto_abonado', 'estado', 'historial_pagos'])
 
+
 def load_single_comprobante(gasto_id):
     try:
         with engine.connect() as conn:
@@ -594,6 +1103,7 @@ def load_single_comprobante(gasto_id):
             return res[0] if res else None
     except Exception:
         return None
+
 
 # -----------------------------------------------------------------------------
 # FUNCIONES AUXILIARES DE ARCHIVOS Y CÁLCULO DE BALANCE
@@ -609,6 +1119,7 @@ def encode_file_to_json(uploaded_file):
         "data": b64_str
     })
 
+
 def decode_comprobante_json(comp_str):
     if not comp_str or not str(comp_str).startswith("{"):
         return None
@@ -622,11 +1133,8 @@ def decode_comprobante_json(comp_str):
     except Exception:
         return None
 
+
 def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte=None):
-    """
-    Calcula el Balance General histórico, el arrastre de meses anteriores,
-    la suma exclusiva de los meses que cerraron en positivo y el patrimonio neto real.
-    """
     c_df = df_cierres.copy() if not df_cierres.empty else pd.DataFrame(columns=['fecha', 'total'])
     g_df = df_gastos.copy() if not df_gastos.empty else pd.DataFrame(columns=['fecha', 'monto'])
     d_df = df_deudas.copy() if not df_deudas.empty else pd.DataFrame(columns=['monto_total', 'monto_abonado', 'estado'])
@@ -659,7 +1167,6 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
     gastos_totales = float(g_df['monto_abs'].sum()) if not g_df.empty else 0.0
     balance_bruto_total = ingresos_totales - gastos_totales
 
-    # Suma exclusiva de todos los meses en positivo (histórico completo)
     meses_pos_all = df_mensual[df_mensual['Flujo_Mes'] > 0] if not df_mensual.empty else pd.DataFrame()
     total_meses_positivos_global = float(meses_pos_all['Flujo_Mes'].sum()) if not meses_pos_all.empty else 0.0
     cant_meses_positivos_global = int(len(meses_pos_all))
@@ -712,8 +1219,9 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
         "df_mensual": df_mensual
     }
 
+
 # -----------------------------------------------------------------------------
-# GENERACIÓN DE REPORTES PDF
+# GENERACIÓN DE REPORTES PDF (PALETA CORPORATIVA ALINEADA)
 # -----------------------------------------------------------------------------
 @st.cache_data(ttl=600)
 def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo, tot_nequi, tot_davi, tot_caja, tot_gastos, liquidez_neta):
@@ -722,33 +1230,34 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
     story = []
 
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#0369a1'), spaceAfter=4)
-    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=10, textColor=colors.HexColor('#047857'), spaceAfter=14)
-    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#0f172a'), spaceBefore=10, spaceAfter=6)
-    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'))
-    cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, textColor=colors.HexColor('#0f172a'))
-    header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, textColor=colors.white)
+    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=16, textColor=colors.HexColor('#0f172a'), spaceAfter=3)
+    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#64748b'), spaceAfter=14)
+    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=11, textColor=colors.HexColor('#0f172a'), spaceBefore=10, spaceAfter=6)
+    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=8.5, textColor=colors.HexColor('#334155'))
+    cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.HexColor('#0f172a'))
+    header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.white)
 
     story.append(Paragraph(f"Papelería Salexito — Recuento Mensual ({mes_nombre})", title_style))
-    story.append(Paragraph("Reporte Consolidado de Caja y Liquidez", subtitle_style))
-    story.append(Spacer(1, 4))
+    story.append(Paragraph("Reporte consolidado de caja y liquidez", subtitle_style))
 
     summary_data = [
         [Paragraph("Efectivo", header_cell), Paragraph("Nequi", header_cell), Paragraph("Daviplata/Banco", header_cell), Paragraph("Total Caja", header_cell), Paragraph("Liquidez Neta", header_cell)],
         [Paragraph(format_cop(tot_efectivo), cell_bold), Paragraph(format_cop(tot_nequi), cell_bold), Paragraph(format_cop(tot_davi), cell_bold), Paragraph(format_cop(tot_caja), cell_bold), Paragraph(format_cop(liquidez_neta), cell_bold)]
     ]
-    t_summary = Table(summary_data, colWidths=[100, 100, 110, 110, 120])
+    t_summary = Table(summary_data, colWidths=[104, 104, 112, 110, 110])
     t_summary.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#10b981')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BACKGROUND', (0,1), (-1,1), colors.HexColor('#f0fdf4')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#bbf7d0')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f8fafc')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
     ]))
     story.append(t_summary)
     story.append(Spacer(1, 10))
 
-    story.append(Paragraph("Tabla Recuento Diario de Caja", h2_style))
+    story.append(Paragraph("Recuento Diario de Caja", h2_style))
     daily_rows = [[Paragraph("Fecha", header_cell), Paragraph("Efectivo", header_cell), Paragraph("Nequi", header_cell), Paragraph("Daviplata / Banco", header_cell), Paragraph("Total Día", header_cell)]]
     for _, r in df_cierres_mes.iterrows():
         daily_rows.append([
@@ -762,14 +1271,16 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
         Paragraph(format_cop(tot_caja), header_cell)
     ])
 
-    t_daily = Table(daily_rows, colWidths=[110, 110, 110, 110, 100])
+    t_daily = Table(daily_rows, colWidths=[108, 108, 108, 112, 104])
     t_daily.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0284c7')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('ROWBACKGROUNDS', (0,1), (-1,-2), [colors.white, colors.HexColor('#f8fafc')]),
-        ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#0369a1')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#e2e8f0')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e3a8a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#0f172a')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
     ]))
     story.append(t_daily)
 
@@ -778,20 +1289,23 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
         story.append(Paragraph("Gastos Mensuales y Compras", h2_style))
         gastos_rows = [[Paragraph("Fecha", header_cell), Paragraph("Concepto", header_cell), Paragraph("Monto ($)", header_cell)]]
         for _, r in df_gastos_mes.iterrows():
-            gastos_rows.append([Paragraph(str(r['fecha']), cell_style), Paragraph(str(r['concepto']), cell_style), Paragraph(format_cop(r['monto']), cell_bold)])
+            gastos_rows.append([Paragraph(str(r['fecha']), cell_style), Paragraph(str(r['concepto']), cell_style), Paragraph(format_cop(abs(r['monto'])), cell_bold)])
         gastos_rows.append([Paragraph("TOTAL GASTOS", header_cell), Paragraph("", header_cell), Paragraph(format_cop(tot_gastos), header_cell)])
-        t_gastos = Table(gastos_rows, colWidths=[120, 270, 150])
+        t_gastos = Table(gastos_rows, colWidths=[110, 290, 140])
         t_gastos.setStyle(TableStyle([
-            ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#e11d48')),
-            ('ROWBACKGROUNDS', (0,1), (-1,-2), [colors.white, colors.HexColor('#fff1f2')]),
-            ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#be123c')),
-            ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#fecdd3')),
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#9f1239')),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+            ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#0f172a')),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
         ]))
         story.append(t_gastos)
 
     doc.build(story)
     buffer.seek(0)
     return buffer.getvalue()
+
 
 @st.cache_data(ttl=600)
 def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_final, diferencia):
@@ -800,16 +1314,15 @@ def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_fi
     story = []
 
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=18, textColor=colors.HexColor('#ea580c'), spaceAfter=4)
-    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=10, textColor=colors.HexColor('#c2410c'), spaceAfter=14)
-    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#0f172a'), spaceBefore=10, spaceAfter=6)
-    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=9, textColor=colors.HexColor('#1e293b'))
-    cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, textColor=colors.HexColor('#0f172a'))
-    header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9, textColor=colors.white)
+    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=16, textColor=colors.HexColor('#0f172a'), spaceAfter=3)
+    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#64748b'), spaceAfter=14)
+    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=11, textColor=colors.HexColor('#0f172a'), spaceBefore=10, spaceAfter=6)
+    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=8.5, textColor=colors.HexColor('#334155'))
+    cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.HexColor('#0f172a'))
+    header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.white)
 
     story.append(Paragraph(f"Papelería Salexito — Presupuesto ({mes_nombre})", title_style))
-    story.append(Paragraph("Planeación y Ejecución Presupuestal", subtitle_style))
-    story.append(Spacer(1, 4))
+    story.append(Paragraph("Planeación y ejecución presupuestal", subtitle_style))
 
     summary_data = [
         [Paragraph("Valor Inicial (Presupuestado)", header_cell), Paragraph("Valor Final (Ejecutado)", header_cell), Paragraph("Diferencia / Variación", header_cell)],
@@ -817,11 +1330,13 @@ def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_fi
     ]
     t_summary = Table(summary_data, colWidths=[180, 180, 180])
     t_summary.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#ea580c')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BACKGROUND', (0,1), (-1,1), colors.HexColor('#fff7ed')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#fed7aa')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f8fafc')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
     ]))
     story.append(t_summary)
     story.append(Spacer(1, 12))
@@ -854,18 +1369,21 @@ def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_fi
 
     t_budget = Table(budget_rows, colWidths=[210, 110, 110, 110])
     t_budget.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#ea580c')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('ROWBACKGROUNDS', (0,1), (-1,-2), [colors.white, colors.HexColor('#fff7ed')]),
-        ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#c2410c')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#fed7aa')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e3a8a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#0f172a')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
     ]))
     story.append(t_budget)
 
     doc.build(story)
     buffer.seek(0)
     return buffer.getvalue()
+
 
 @st.cache_data(ttl=600)
 def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
@@ -874,14 +1392,14 @@ def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
     story = []
 
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=17, textColor=colors.HexColor('#0369a1'), spaceAfter=4)
-    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=10, textColor=colors.HexColor('#047857'), spaceAfter=12)
-    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=12, textColor=colors.HexColor('#0f172a'), spaceBefore=8, spaceAfter=6)
-    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=8, textColor=colors.HexColor('#1e293b'))
+    title_style = ParagraphStyle('DocTitle', parent=styles['Heading1'], fontName='Helvetica-Bold', fontSize=16, textColor=colors.HexColor('#0f172a'), spaceAfter=3)
+    subtitle_style = ParagraphStyle('DocSubtitle', parent=styles['Normal'], fontName='Helvetica', fontSize=9.5, textColor=colors.HexColor('#64748b'), spaceAfter=12)
+    h2_style = ParagraphStyle('SectionHeading', parent=styles['Heading2'], fontName='Helvetica-Bold', fontSize=11, textColor=colors.HexColor('#0f172a'), spaceBefore=8, spaceAfter=6)
+    cell_style = ParagraphStyle('Cell', parent=styles['Normal'], fontName='Helvetica', fontSize=8, textColor=colors.HexColor('#334155'))
     cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, textColor=colors.HexColor('#0f172a'))
     header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, textColor=colors.white)
 
-    story.append(Paragraph("Papelería Salexito — Reporte de Cuentas por Pagar", title_style))
+    story.append(Paragraph("Papelería Salexito — Cuentas por Pagar", title_style))
     story.append(Paragraph(f"Filtro aplicado: {filtro_desc} | Generado: {date.today().strftime('%Y-%m-%d')}", subtitle_style))
 
     tot_global = float(df_deudas['monto_total'].astype(float).sum()) if not df_deudas.empty else 0.0
@@ -894,11 +1412,13 @@ def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
     ]
     t_sum = Table(summary_data, colWidths=[180, 180, 180])
     t_sum.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0284c7')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('BACKGROUND', (0,1), (-1,1), colors.HexColor('#f0f9ff')),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#bae6fd')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#0f172a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('BACKGROUND', (0, 1), (-1, 1), colors.HexColor('#f8fafc')),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#cbd5e1')),
     ]))
     story.append(t_sum)
     story.append(Spacer(1, 10))
@@ -940,19 +1460,22 @@ def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
 
     t_deudas = Table(table_data, colWidths=[45, 110, 62, 62, 65, 142, 54])
     t_deudas.setStyle(TableStyle([
-        ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#0284c7')),
-        ('ALIGN', (0,0), (-1,-1), 'CENTER'),
-        ('VALIGN', (0,0), (-1,-1), 'MIDDLE'),
-        ('ROWBACKGROUNDS', (0,1), (-1,-2), [colors.white, colors.HexColor('#f8fafc')]),
-        ('BACKGROUND', (0,-1), (-1,-1), colors.HexColor('#be123c')),
-        ('SPAN', (0,-1), (1,-1)),
-        ('GRID', (0,0), (-1,-1), 0.5, colors.HexColor('#e2e8f0')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e3a8a')),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+        ('TOPPADDING', (0, 0), (-1, -1), 5),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -2), [colors.white, colors.HexColor('#f8fafc')]),
+        ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#0f172a')),
+        ('SPAN', (0, -1), (1, -1)),
+        ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#e2e8f0')),
     ]))
     story.append(t_deudas)
 
     doc.build(story)
     buffer.seek(0)
     return buffer.getvalue()
+
 
 # -----------------------------------------------------------------------------
 # PARSER EXCEL DIARIO (100% COMPATIBLE CON AUTOMATIZACIÓN GMAIL)
@@ -974,6 +1497,7 @@ def clean_date(val, filename_date=None):
         except ValueError:
             pass
     return filename_date if filename_date else date.today().strftime("%Y-%m-%d")
+
 
 def parse_daily_excel(uploaded_file):
     wb = openpyxl.load_workbook(uploaded_file, data_only=True)
@@ -999,7 +1523,7 @@ def parse_daily_excel(uploaded_file):
     extracted_date = None
     transactions = []
 
-    for row in data[header_idx+1:]:
+    for row in data[header_idx + 1:]:
         if row[col_concepto] is None and row[col_ingreso] is None and row[col_gastos] is None:
             continue
         code = row[col_codigo]
@@ -1021,7 +1545,7 @@ def parse_daily_excel(uploaded_file):
         transactions.append({
             'concepto': concepto,
             'cantidad': cant,
-            'codigo': int(float(str(code).strip())) if str(code).strip().replace('.','',1).isdigit() else 1,
+            'codigo': int(float(str(code).strip())) if str(code).strip().replace('.', '', 1).isdigit() else 1,
             'ingreso': ingreso,
             'gastos': gastos,
             'saldo': saldo
@@ -1036,44 +1560,52 @@ def parse_daily_excel(uploaded_file):
     saldo_banco = sum(t['ingreso'] - t['gastos'] for t in transactions if t['codigo'] == 4)
     total_caja = saldo_efectivo + saldo_daviplata + saldo_nequi + saldo_banco
 
-    summary = {'fecha': extracted_date, 'efectivo': saldo_efectivo, 'daviplata': saldo_daviplata, 'nequi': saldo_nequi, 'banco': saldo_banco, 'total': total_caja}
+    summary = {
+        'fecha': extracted_date,
+        'efectivo': saldo_efectivo,
+        'daviplata': saldo_daviplata,
+        'nequi': saldo_nequi,
+        'banco': saldo_banco,
+        'total': total_caja
+    }
     return summary, pd.DataFrame(transactions)
+
 
 # -----------------------------------------------------------------------------
 # CABECERA PRINCIPAL PAPELERÍA SALEXITO
 # -----------------------------------------------------------------------------
-col_hdr1, col_hdr2 = st.columns([5, 1])
+col_hdr1, col_hdr2 = st.columns([5.5, 1.1])
 with col_hdr1:
     logo_html = get_logo_html()
     header_html = (
-        f'<div class="salexito-header">'
-        f'<div class="salexito-brand">'
+        f'<div class="sx-topbar">'
+        f'<div class="sx-brand">'
         f'{logo_html}'
-        f'<div>'
-        f'<h1 class="salexito-title">Papelería Salexito — Gestión Contable</h1>'
-        f'<p class="salexito-subtitle">Control de Caja, Balance General, Gastos y Cuentas por Pagar • Pereira</p>'
+        f'<div class="sx-brand-text">'
+        f'<h1 class="sx-title">Papelería Salexito</h1>'
+        f'<p class="sx-subtitle">Contabilidad, caja, gastos y obligaciones • Pereira</p>'
         f'</div>'
         f'</div>'
-        f'<div class="status-pill">🟢 {db_type.upper()} • Sincronizado</div>'
+        f'<span class="sx-status-pill"><span class="sx-status-dot"></span>{esc(db_type.upper())} · Sincronizado</span>'
         f'</div>'
     )
     st.markdown(header_html, unsafe_allow_html=True)
 
 with col_hdr2:
-    st.write("")
-    if st.button("🔄 Actualizar Datos", use_container_width=True, help="Refresca los datos más recientes sincronizados desde Gmail/Supabase"):
+    if st.button("Actualizar datos", use_container_width=True, help="Refresca los datos sincronizados desde Gmail/Supabase"):
         st.cache_data.clear()
         st.rerun()
 
 tabs = st.tabs([
-    "📊 Recuento Mensual",
-    "📥 Cargar Caja Diaria",
-    "💸 Gastos y Balance",
-    "📋 Presupuestos",
-    "📈 Métricas y Balance General",
-    "⚙️ Edición / Histórico",
-    "📓 Cuentas por Pagar"
+    "Recuento Mensual",
+    "Cargar Caja",
+    "Gastos y Balance",
+    "Presupuestos",
+    "Balance y Métricas",
+    "Histórico",
+    "Cuentas por Pagar"
 ])
+
 
 # =============================================================================
 # TAB 0: RECUENTO MENSUAL
@@ -1088,9 +1620,9 @@ with tabs[0]:
         df_cierres['mes_año'] = pd.to_datetime(df_cierres['fecha']).dt.strftime('%Y-%m')
         meses_disponibles = sorted(df_cierres['mes_año'].unique())
 
-        col_m1, col_m2 = st.columns([1.2, 1])
+        col_m1, col_m2, col_m3 = st.columns([1.4, 3.2, 1.4])
         with col_m1:
-            mes_sel = st.selectbox("📅 Selecciona el Mes:", meses_disponibles, index=len(meses_disponibles)-1, key="recuento_mes_sel")
+            mes_sel = st.selectbox("Período contable", meses_disponibles, index=len(meses_disponibles) - 1, key="recuento_mes_sel")
 
         df_c_mes = df_cierres[df_cierres['mes_año'] == mes_sel].copy()
         tot_efectivo = float(df_c_mes['efectivo'].sum())
@@ -1109,123 +1641,133 @@ with tabs[0]:
 
         liquidez_neta = tot_caja - tot_gastos_grandes
 
-        with col_m2:
-            st.write("")
+        with col_m3:
+            st.markdown('<div style="height:22px;"></div>', unsafe_allow_html=True)
             pdf_bytes = generate_pdf_report(mes_sel, df_c_mes, df_g_mes, tot_efectivo, tot_nequi, tot_davi + tot_banco, tot_caja, tot_gastos_grandes, liquidez_neta)
             st.download_button(
-                label=f"📄 Descargar PDF ({mes_sel})",
+                label=f"Exportar PDF ({mes_sel})",
                 data=pdf_bytes,
                 file_name=f"Recuento_Salexito_{mes_sel}.pdf",
-                mime="application/pdf"
+                mime="application/pdf",
+                use_container_width=True
             )
 
-        k1, k2, k3, k4, k5 = st.columns(5)
-        k1.markdown(f'<div class="kpi-card kpi-green"><div class="kpi-label">💵 Efectivo</div><div class="kpi-value">{format_cop(tot_efectivo)}</div></div>', unsafe_allow_html=True)
-        k2.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">🟣 Nequi</div><div class="kpi-value">{format_cop(tot_nequi)}</div></div>', unsafe_allow_html=True)
-        k3.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">🔴 Daviplata / Banco</div><div class="kpi-value">{format_cop(tot_davi + tot_banco)}</div></div>', unsafe_allow_html=True)
-        k4.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📦 Total Ingresos Mes</div><div class="kpi-value">{format_cop(tot_caja)}</div></div>', unsafe_allow_html=True)
-        color_liq = "kpi-green" if liquidez_neta >= 0 else "kpi-rose"
-        k5.markdown(f'<div class="kpi-card {color_liq}"><div class="kpi-label">📊 Resultado del Mes</div><div class="kpi-value">{format_cop(liquidez_neta)}</div><div class="kpi-sub">Gastos: {format_cop(tot_gastos_grandes)}</div></div>', unsafe_allow_html=True)
+        render_kpi_grid([
+            {"label": "Efectivo", "value": format_cop(tot_efectivo), "accent": "green"},
+            {"label": "Nequi", "value": format_cop(tot_nequi), "accent": "blue"},
+            {"label": "Daviplata / Banco", "value": format_cop(tot_davi + tot_banco), "accent": "amber"},
+            {"label": "Ingresos del mes", "value": format_cop(tot_caja), "accent": "slate", "sub": f"{len(df_c_mes)} cierre(s) registrados"},
+            {
+                "label": "Resultado neto",
+                "value": format_cop(liquidez_neta),
+                "accent": "green" if liquidez_neta >= 0 else "rose",
+                "value_color": "#059669" if liquidez_neta >= 0 else "#be123c",
+                "sub": f"Gastos: {format_cop(tot_gastos_grandes)}"
+            }
+        ], cols_class="kpi-grid-5")
 
-        st.write("")
         col_t1, col_t2 = st.columns([3, 2])
 
         with col_t1:
-            st.markdown("##### 📋 Recuento Diario de Caja")
+            st.markdown('<div class="sx-card-heading">Recuento diario de caja</div>', unsafe_allow_html=True)
             rows_daily = []
             for _, r in df_c_mes.iterrows():
                 dav_ban = float(r['daviplata']) + float(r['banco'])
                 rows_daily.append(
                     f'<tr>'
-                    f'<td style="font-weight:600;">{r["fecha"]}</td>'
-                    f'<td style="text-align:right;">{format_cop(r["efectivo"])}</td>'
-                    f'<td style="text-align:right;">{format_cop(r["nequi"])}</td>'
-                    f'<td style="text-align:right;">{format_cop(dav_ban)}</td>'
-                    f'<td style="text-align:right; font-weight:700; color:#0369a1;">{format_cop(r["total"])}</td>'
+                    f'<td style="font-weight:500; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                    f'<td class="num-right">{format_cop(r["efectivo"])}</td>'
+                    f'<td class="num-right">{format_cop(r["nequi"])}</td>'
+                    f'<td class="num-right">{format_cop(dav_ban)}</td>'
+                    f'<td class="num-right" style="font-weight:600; color:#0f172a;">{format_cop(r["total"])}</td>'
                     f'</tr>'
                 )
             html_daily = (
                 '<div class="salexito-table-wrap"><table class="salexito-table">'
-                '<thead><tr style="background-color:#0284c7; color:#ffffff;">'
+                '<thead><tr>'
                 '<th>Fecha</th>'
-                '<th style="text-align:right;">Efectivo</th>'
-                '<th style="text-align:right;">Nequi</th>'
-                '<th style="text-align:right;">Daviplata/Banco</th>'
-                '<th style="text-align:right;">Total Día</th>'
-                '</tr></thead><tbody>'
-                + "".join(rows_daily) +
-                f'<tr style="background-color:#e0f2fe; color:#0369a1; font-weight:800;">'
-                f'<td>TOTAL MES</td>'
-                f'<td style="text-align:right;">{format_cop(tot_efectivo)}</td>'
-                f'<td style="text-align:right;">{format_cop(tot_nequi)}</td>'
-                f'<td style="text-align:right;">{format_cop(tot_davi + tot_banco)}</td>'
-                f'<td style="text-align:right; font-size:15px;">{format_cop(tot_caja)}</td>'
-                f'</tr></tbody></table></div>'
+                '<th class="num-right">Efectivo</th>'
+                '<th class="num-right">Nequi</th>'
+                '<th class="num-right">Daviplata / Banco</th>'
+                '<th class="num-right">Total día</th>'
+                '</tr></thead>'
+                '<tbody>' + "".join(rows_daily) + '</tbody>'
+                '<tfoot><tr>'
+                '<td>TOTAL MES</td>'
+                f'<td class="num-right">{format_cop(tot_efectivo)}</td>'
+                f'<td class="num-right">{format_cop(tot_nequi)}</td>'
+                f'<td class="num-right">{format_cop(tot_davi + tot_banco)}</td>'
+                f'<td class="num-right" style="color:#1d4ed8;">{format_cop(tot_caja)}</td>'
+                '</tr></tfoot></table></div>'
             )
             st.markdown(html_daily, unsafe_allow_html=True)
 
         with col_t2:
-            st.markdown("##### 💸 Gastos y Compras del Mes")
+            st.markdown('<div class="sx-card-heading">Gastos y compras del mes</div>', unsafe_allow_html=True)
             if df_g_mes.empty:
                 st.info("No hay gastos registrados en este mes.")
             else:
                 rows_gastos = []
                 for _, r in df_g_mes.iterrows():
-                    has_comp = " 📎" if r['tiene_comprobante'] == 1 else ""
+                    comp_badge = '<span class="badge-file">Adjunto</span>' if r['tiene_comprobante'] == 1 else ""
                     rows_gastos.append(
                         f'<tr>'
-                        f'<td style="font-weight:600; white-space:nowrap;">{r["fecha"]}</td>'
-                        f'<td>{r["concepto"]}{has_comp}</td>'
-                        f'<td style="text-align:right; font-weight:700; color:#be123c;">{format_cop(abs(r["monto"]))}</td>'
+                        f'<td style="font-weight:500; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                        f'<td>{esc(r["concepto"])}{comp_badge}</td>'
+                        f'<td class="num-right" style="font-weight:600; color:#be123c;">{format_cop(abs(r["monto"]))}</td>'
                         f'</tr>'
                     )
                 html_gastos = (
                     '<div class="salexito-table-wrap"><table class="salexito-table">'
-                    '<thead><tr style="background-color:#e11d48; color:#ffffff;">'
+                    '<thead><tr>'
                     '<th>Fecha</th>'
                     '<th>Concepto</th>'
-                    '<th style="text-align:right;">Monto</th>'
-                    '</tr></thead><tbody>'
-                    + "".join(rows_gastos) +
-                    f'<tr style="background-color:#ffe4e6; color:#be123c; font-weight:800;">'
-                    f'<td colspan="2">TOTAL GASTOS MES</td>'
-                    f'<td style="text-align:right; font-size:15px;">{format_cop(tot_gastos_grandes)}</td>'
-                    f'</tr></tbody></table></div>'
+                    '<th class="num-right">Monto</th>'
+                    '</tr></thead>'
+                    '<tbody>' + "".join(rows_gastos) + '</tbody>'
+                    '<tfoot><tr>'
+                    '<td colspan="2">TOTAL GASTOS MES</td>'
+                    f'<td class="num-right" style="color:#be123c;">{format_cop(tot_gastos_grandes)}</td>'
+                    '</tr></tfoot></table></div>'
                 )
                 st.markdown(html_gastos, unsafe_allow_html=True)
+
 
 # =============================================================================
 # TAB 1: CARGAR CAJA DIARIA
 # =============================================================================
 with tabs[1]:
-    st.subheader("📥 Cargar Reporte Diario Manual (Excel)")
-    uploaded_file = st.file_uploader("Adjunta el archivo Excel diario (ej. 28-07-2026.xlsx)", type=["xlsx"])
+    st.markdown('<div class="sx-section-title">Cargar reporte diario (Excel)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-section-sub">Adjunta el archivo de cierre diario en formato estándar (ej. 28-07-2026.xlsx) para previsualizar e integrar en la caja.</div>', unsafe_allow_html=True)
+
+    uploaded_file = st.file_uploader("Archivo de cierre diario (.xlsx)", type=["xlsx"])
 
     if uploaded_file:
         summary, df_trans = parse_daily_excel(uploaded_file)
         if isinstance(df_trans, str):
             st.error(df_trans)
         else:
-            st.success("✅ Archivo procesado correctamente.")
-            col_f1, _ = st.columns([1, 2])
+            st.success("Archivo procesado correctamente. Revisa los totales antes de guardar.")
+            col_f1, _ = st.columns([1.2, 3.8])
             with col_f1:
-                fecha_final = st.date_input("Fecha del Cierre:", value=datetime.strptime(summary['fecha'], "%Y-%m-%d").date())
+                fecha_final = st.date_input("Fecha del cierre", value=datetime.strptime(summary['fecha'], "%Y-%m-%d").date())
             fecha_str = fecha_final.strftime("%Y-%m-%d")
 
-            c1, c2, c3, c4, c5 = st.columns(5)
-            c1.markdown(f'<div class="kpi-card kpi-green"><div class="kpi-label">💵 Efectivo</div><div class="kpi-value">{format_cop(summary["efectivo"])}</div></div>', unsafe_allow_html=True)
-            c2.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">🟣 Nequi</div><div class="kpi-value">{format_cop(summary["nequi"])}</div></div>', unsafe_allow_html=True)
-            c3.markdown(f'<div class="kpi-card kpi-rose"><div class="kpi-label">🔴 Daviplata</div><div class="kpi-value">{format_cop(summary["daviplata"])}</div></div>', unsafe_allow_html=True)
-            c4.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">🏦 Banco</div><div class="kpi-value">{format_cop(summary["banco"])}</div></div>', unsafe_allow_html=True)
-            c5.markdown(f'<div class="kpi-card kpi-green"><div class="kpi-label">💰 Total Día</div><div class="kpi-value">{format_cop(summary["total"])}</div></div>', unsafe_allow_html=True)
+            render_kpi_grid([
+                {"label": "Efectivo", "value": format_cop(summary["efectivo"]), "accent": "green"},
+                {"label": "Nequi", "value": format_cop(summary["nequi"]), "accent": "blue"},
+                {"label": "Daviplata", "value": format_cop(summary["daviplata"]), "accent": "rose"},
+                {"label": "Banco", "value": format_cop(summary["banco"]), "accent": "slate"},
+                {"label": "Total día", "value": format_cop(summary["total"]), "accent": "teal", "value_color": "#059669"}
+            ], cols_class="kpi-grid-5")
 
-            st.write("")
             df_edited = st.data_editor(
                 df_trans, num_rows="dynamic", use_container_width=True,
-                column_config={"codigo": st.column_config.SelectboxColumn("Código Pago", options=[1, 2, 3, 4])}
+                column_config={"codigo": st.column_config.SelectboxColumn("Código pago", options=[1, 2, 3, 4])}
             )
 
-            if st.button("💾 Guardar e Integrar en la Caja Mensual", type="primary"):
+            st.write("")
+            if st.button("Guardar e integrar en caja mensual", type="primary"):
                 eff = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 1))
                 dav = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 2))
                 neq = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 3))
@@ -1270,7 +1812,8 @@ with tabs[1]:
                         """), trans_payload)
 
                 st.cache_data.clear()
-                st.success(f"🎉 ¡Cierre del día {fecha_str} guardado al instante!")
+                st.success(f"Cierre del día {fecha_str} guardado correctamente.")
+
 
 # =============================================================================
 # TAB 2: GASTOS MENSUALES Y BALANCE DE ARRASTRE
@@ -1287,77 +1830,95 @@ with tabs[2]:
         meses_bal.update(pd.to_datetime(df_gastos_all['fecha'], errors='coerce').dt.strftime('%Y-%m').dropna().unique())
     meses_bal_sorted = sorted(list(meses_bal))
 
-    col_b_hdr1, col_b_hdr2 = st.columns([2.5, 1])
+    col_b_hdr1, col_b_hdr2 = st.columns([3.5, 1.2])
     with col_b_hdr1:
-        st.subheader("🏦 Estado de Ahorro y Balance General Acumulado")
+        st.markdown('<div class="sx-section-title">Estado de ahorro y balance acumulado</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sx-section-sub">Arrastre histórico, resultado del período y patrimonio descontando cuentas por pagar.</div>', unsafe_allow_html=True)
     with col_b_hdr2:
-        mes_balance_sel = st.selectbox("Mes de corte para balance:", meses_bal_sorted, index=len(meses_bal_sorted)-1, key="mes_corte_gastos")
+        mes_balance_sel = st.selectbox("Mes de corte", meses_bal_sorted, index=len(meses_bal_sorted) - 1, key="mes_corte_gastos")
 
     bal = calcular_resumen_balance_general(df_cierres_bal, df_gastos_all, df_deudas_bal, mes_corte=mes_balance_sel)
 
-    b1, b2, b3, b4, b5 = st.columns(5)
-    color_prev = "kpi-green" if bal['saldo_anterior'] >= 0 else "kpi-rose"
-    b1.markdown(f'<div class="kpi-card {color_prev}"><div class="kpi-label">⏪ Arrastre Meses Previos</div><div class="kpi-value">{format_cop(bal["saldo_anterior"])}</div><div class="kpi-sub">Saldo antes de {mes_balance_sel}</div></div>', unsafe_allow_html=True)
+    render_kpi_grid([
+        {
+            "label": "Arrastre meses previos",
+            "value": format_cop(bal["saldo_anterior"]),
+            "accent": "green" if bal['saldo_anterior'] >= 0 else "rose",
+            "value_color": "#0f172a" if bal['saldo_anterior'] >= 0 else "#be123c",
+            "sub": f"Saldo antes de {mes_balance_sel}"
+        },
+        {
+            "label": f"Balance {mes_balance_sel}",
+            "value": format_cop(bal["flujo_mes"]),
+            "accent": "green" if bal['flujo_mes'] >= 0 else "rose",
+            "value_color": "#059669" if bal['flujo_mes'] >= 0 else "#be123c",
+            "sub": f"Ing: {format_cop(bal['ingresos_mes'])} · Gas: {format_cop(bal['gastos_mes'])}"
+        },
+        {
+            "label": "Acum. meses positivos",
+            "value": format_cop(bal["total_meses_positivos_corte"]),
+            "accent": "teal",
+            "sub": f"Suma de {bal['cant_meses_positivos_corte']} mes(es) en positivo"
+        },
+        {
+            "label": "Balance global bruto",
+            "value": format_cop(bal["acumulado_al_cierre_mes"]),
+            "accent": "blue" if bal['acumulado_al_cierre_mes'] >= 0 else "rose",
+            "sub": "Sin descontar deudas"
+        },
+        {
+            "label": "Balance neto real",
+            "value": format_cop(bal["balance_neto_con_deudas"]),
+            "accent": "slate" if bal['balance_neto_con_deudas'] >= 0 else "rose",
+            "value_color": "#0f172a" if bal['balance_neto_con_deudas'] >= 0 else "#be123c",
+            "sub": f"Deudas: -{format_cop(bal['deudas_pendientes_total'])}"
+        }
+    ], cols_class="kpi-grid-5")
 
-    color_mes = "kpi-green" if bal['flujo_mes'] >= 0 else "kpi-rose"
-    b2.markdown(f'<div class="kpi-card {color_mes}"><div class="kpi-label">📅 Balance Solo {mes_balance_sel}</div><div class="kpi-value">{format_cop(bal["flujo_mes"])}</div><div class="kpi-sub">Ing: {format_cop(bal["ingresos_mes"])} | Gas: {format_cop(bal["gastos_mes"])}</div></div>', unsafe_allow_html=True)
-
-    b3.markdown(f'<div class="kpi-card kpi-teal"><div class="kpi-label">✨ Total Meses Positivos</div><div class="kpi-value">{format_cop(bal["total_meses_positivos_corte"])}</div><div class="kpi-sub">Suma de {bal["cant_meses_positivos_corte"]} mes(es) en verde</div></div>', unsafe_allow_html=True)
-
-    color_acum = "kpi-blue" if bal['acumulado_al_cierre_mes'] >= 0 else "kpi-rose"
-    b4.markdown(f'<div class="kpi-card {color_acum}"><div class="kpi-label">💰 Balance Global (Sin Deudas)</div><div class="kpi-value">{format_cop(bal["acumulado_al_cierre_mes"])}</div><div class="kpi-sub">Todos los meses (+ y -)</div></div>', unsafe_allow_html=True)
-
-    color_neto_real = "kpi-purple" if bal['balance_neto_con_deudas'] >= 0 else "kpi-rose"
-    b5.markdown(f'<div class="kpi-card {color_neto_real}"><div class="kpi-label">⚖️ Balance Neto Real</div><div class="kpi-value">{format_cop(bal["balance_neto_con_deudas"])}</div><div class="kpi-sub">Descontando deudas: -{format_cop(bal["deudas_pendientes_total"])}</div></div>', unsafe_allow_html=True)
-
-    # Desglose rápido de meses positivos vs negativos sin cambiar de pestaña
     df_m_corte = bal["df_mensual"]
     if not df_m_corte.empty:
         df_m_corte = df_m_corte[df_m_corte['mes_año'] <= mes_balance_sel].copy()
-        st.write("")
-        with st.expander(f"📊 Ver desglose mes a mes hasta {mes_balance_sel} (Meses en positivo vs. negativo)"):
+        with st.expander(f"Desglose mes a mes hasta {mes_balance_sel}"):
             rows_mini = []
             for _, rm in df_m_corte.iterrows():
                 flujo_v = float(rm['Flujo_Mes'])
                 es_pos = flujo_v > 0
-                c_flujo = "#059669" if es_pos else "#e11d48"
-                estado_txt = "✅ Positivo" if es_pos else "🔻 Negativo"
+                c_flujo = "#059669" if es_pos else "#be123c"
+                estado_html = '<span class="badge-ok">Positivo</span>' if es_pos else '<span class="badge-pending">Negativo</span>'
                 rows_mini.append(
                     f'<tr>'
-                    f'<td style="font-weight:700;">{rm["mes_año"]}</td>'
-                    f'<td style="text-align:right;">{format_cop(rm["Ingresos"])}</td>'
-                    f'<td style="text-align:right;">{format_cop(rm["Gastos"])}</td>'
-                    f'<td style="text-align:right; font-weight:700; color:{c_flujo};">{format_cop(flujo_v)}</td>'
-                    f'<td style="text-align:right; font-weight:800; color:#0d9488;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
-                    f'<td style="text-align:center; font-size:12px;">{estado_txt}</td>'
+                    f'<td style="font-weight:600;">{esc(rm["mes_año"])}</td>'
+                    f'<td class="num-right">{format_cop(rm["Ingresos"])}</td>'
+                    f'<td class="num-right">{format_cop(rm["Gastos"])}</td>'
+                    f'<td class="num-right" style="font-weight:600; color:{c_flujo};">{format_cop(flujo_v)}</td>'
+                    f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
+                    f'<td style="text-align:center;">{estado_html}</td>'
                     f'</tr>'
                 )
             html_mini = (
                 '<div class="salexito-table-wrap"><table class="salexito-table">'
-                '<thead><tr style="background-color:#0f172a; color:#ffffff;">'
+                '<thead><tr>'
                 '<th>Mes</th>'
-                '<th style="text-align:right;">Ingresos</th>'
-                '<th style="text-align:right;">Gastos</th>'
-                '<th style="text-align:right;">Resultado Mes</th>'
-                '<th style="text-align:right;">Acumulado Solo Positivos</th>'
+                '<th class="num-right">Ingresos</th>'
+                '<th class="num-right">Gastos</th>'
+                '<th class="num-right">Resultado mes</th>'
+                '<th class="num-right">Acum. solo positivos</th>'
                 '<th style="text-align:center;">Estado</th>'
-                '</tr></thead><tbody>'
-                + "".join(rows_mini) +
-                '</tbody></table></div>'
+                '</tr></thead><tbody>' + "".join(rows_mini) + '</tbody></table></div>'
             )
             st.markdown(html_mini, unsafe_allow_html=True)
 
     st.divider()
-    st.subheader("💸 Registrar Gasto Mensual o Compra Grande")
+    st.markdown('<div class="sx-section-title">Registrar gasto o compra</div>', unsafe_allow_html=True)
     with st.form("form_gastos_clean", clear_on_submit=True):
         col_g1, col_g2, col_g3 = st.columns(3)
         with col_g1:
-            fecha_gasto = st.date_input("Fecha:", value=date.today())
+            fecha_gasto = st.date_input("Fecha", value=date.today())
         with col_g2:
-            categoria_gasto = st.selectbox("Categoría:", ["Arriendo", "Servicios (Agua/Luz/Gas)", "Internet/Teléfono", "Mercancía/Proveedores", "Pago Deuda/Terceros", "Otro"])
+            categoria_gasto = st.selectbox("Categoría", ["Arriendo", "Servicios (Agua/Luz/Gas)", "Internet/Teléfono", "Mercancía/Proveedores", "Pago Deuda/Terceros", "Otro"])
         with col_g3:
             monto_gasto = st.number_input(
-                "Monto en Pesos ($):",
+                "Monto en pesos ($)",
                 min_value=0.0,
                 step=1000.0,
                 value=None,
@@ -1366,11 +1927,11 @@ with tabs[2]:
 
         col_g4, col_g5 = st.columns([2, 2])
         with col_g4:
-            concepto_gasto = st.text_input("Concepto / Proveedor:")
+            concepto_gasto = st.text_input("Concepto / Proveedor")
         with col_g5:
-            uploaded_comprobante = st.file_uploader("📎 Adjuntar Comprobante (Opcional - Imagen o PDF):", type=["pdf", "png", "jpg", "jpeg", "webp"])
+            uploaded_comprobante = st.file_uploader("Comprobante opcional (Imagen o PDF)", type=["pdf", "png", "jpg", "jpeg", "webp"])
 
-        submitted = st.form_submit_button("➕ Registrar Gasto Mensual", type="primary")
+        submitted = st.form_submit_button("Registrar gasto mensual", type="primary")
 
         if submitted and monto_gasto is not None and monto_gasto > 0 and concepto_gasto.strip():
             comprobante_json = encode_file_to_json(uploaded_comprobante)
@@ -1386,7 +1947,7 @@ with tabs[2]:
                     "comprobante": comprobante_json
                 })
             st.cache_data.clear()
-            st.success(f"✅ Gasto '{concepto_gasto}' registrado exitosamente.")
+            st.success(f"Gasto '{concepto_gasto}' registrado correctamente.")
             st.rerun()
 
     st.divider()
@@ -1394,27 +1955,27 @@ with tabs[2]:
     @fragment_decorator
     def render_gastos_editor_y_visor():
         df_g_local = load_gastos_ligeros()
-        st.subheader("✏️ Edición Rápida, Filtros y Comprobantes de Gastos")
+        st.markdown('<div class="sx-section-title">Edición, filtros y comprobantes</div>', unsafe_allow_html=True)
 
         if df_g_local.empty:
             st.info("No hay gastos registrados todavía.")
             return
 
         df_gastos_display = df_g_local.copy()
-        df_gastos_display['tiene_comprobante_str'] = df_gastos_display['tiene_comprobante'].map({1: "📎 Sí", 0: "❌ No"})
+        df_gastos_display['tiene_comprobante_str'] = df_gastos_display['tiene_comprobante'].map({1: "Adjunto", 0: "—"})
         df_gastos_display['fecha_dt'] = pd.to_datetime(df_gastos_display['fecha'], errors='coerce')
 
         hoy = date.today()
         primer_dia_mes = hoy.replace(day=1)
 
-        col_flt1, col_flt2, col_flt3 = st.columns([1.5, 2, 1.5])
+        col_flt1, col_flt2, col_flt3 = st.columns([1.5, 2, 1.4])
         with col_flt1:
             cats_list = ["Todas"] + sorted([str(c) for c in df_gastos_display['categoria'].unique() if pd.notna(c)])
-            cat_filtro = st.selectbox("🔍 Filtrar por Categoría:", cats_list, key="filtro_cat_gastos")
+            cat_filtro = st.selectbox("Categoría", cats_list, key="filtro_cat_gastos")
 
         with col_flt2:
             rango_fechas = st.date_input(
-                "📅 Rango de Fechas (Inicio - Fin):",
+                "Rango de fechas (Inicio – Fin)",
                 value=(primer_dia_mes, hoy),
                 key="filtro_fechas_gastos"
             )
@@ -1436,7 +1997,9 @@ with tabs[2]:
         tot_filtrado = df_gastos_filtrado['monto'].abs().sum() if not df_gastos_filtrado.empty else 0.0
 
         with col_flt3:
-            st.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">💰 Total Filtrado</div><div class="kpi-value">{format_cop(tot_filtrado)}</div></div>', unsafe_allow_html=True)
+            render_kpi_grid([
+                {"label": "Total filtrado", "value": format_cop(tot_filtrado), "accent": "amber"}
+            ], cols_class="kpi-grid-1")
 
         st.write("")
         df_gastos_edited = st.data_editor(
@@ -1454,9 +2017,10 @@ with tabs[2]:
             key="gastos_editor_table"
         )
 
-        col_e1, col_e2 = st.columns([1.2, 2])
+        st.write("")
+        col_e1, col_e2 = st.columns([1.2, 2.5])
         with col_e1:
-            if st.button("💾 Guardar Cambios en Gastos", type="primary", use_container_width=True):
+            if st.button("Guardar cambios en gastos", type="primary", use_container_width=True):
                 original_ids = set(df_gastos_filtrado['id'].dropna().astype(int).tolist())
                 edited_ids = set(df_gastos_edited['id'].dropna().astype(int).tolist())
                 gastos_eliminados = [{"id": int(x)} for x in (original_ids - edited_ids)]
@@ -1501,21 +2065,21 @@ with tabs[2]:
                         """), inserts_list)
 
                 st.cache_data.clear()
-                st.success("✅ ¡Gastos actualizados al instante!")
+                st.success("Gastos actualizados correctamente.")
                 st.rerun()
 
         with col_e2:
-            with st.expander("🖼️ Ver, Descargar o Adjuntar Comprobantes"):
+            with st.expander("Ver, descargar o adjuntar comprobantes"):
                 df_con_comp = df_g_local[df_g_local['tiene_comprobante'] == 1]
                 if not df_con_comp.empty:
                     options_dict = {f"[{r['fecha']}] {r['concepto']} ({format_cop(abs(r['monto']))})": int(r['id']) for _, r in df_con_comp.iterrows()}
-                    selected_label = st.selectbox("Ver comprobante adjunto:", list(options_dict.keys()), key="ver_comp_sel")
+                    selected_label = st.selectbox("Ver comprobante adjunto", list(options_dict.keys()), key="ver_comp_sel")
                     selected_id = options_dict[selected_label]
                     raw_comp_str = load_single_comprobante(selected_id)
                     file_info = decode_comprobante_json(raw_comp_str)
                     if file_info:
                         st.download_button(
-                            label=f"⬇️ Descargar {file_info['name']}",
+                            label=f"Descargar {file_info['name']}",
                             data=file_info['bytes'],
                             file_name=file_info['name'],
                             mime=file_info['type']
@@ -1525,24 +2089,27 @@ with tabs[2]:
 
                 st.markdown("---")
                 options_edit = {f"[{r['fecha']}] {r['concepto']} ({format_cop(abs(r['monto']))})": int(r['id']) for _, r in df_g_local.iterrows()}
-                selected_edit_label = st.selectbox("Adjuntar/reemplazar comprobante a gasto:", list(options_edit.keys()), key="adj_comp_sel")
-                new_file = st.file_uploader("Archivo comprobante:", type=["pdf", "png", "jpg", "jpeg", "webp"], key="edit_uploader")
-                if st.button("📎 Guardar Comprobante"):
+                selected_edit_label = st.selectbox("Adjuntar o reemplazar comprobante", list(options_edit.keys()), key="adj_comp_sel")
+                new_file = st.file_uploader("Archivo comprobante", type=["pdf", "png", "jpg", "jpeg", "webp"], key="edit_uploader")
+                if st.button("Guardar comprobante"):
                     if new_file:
                         new_json = encode_file_to_json(new_file)
                         with engine.begin() as conn:
                             conn.execute(text("UPDATE gastos_mensuales SET comprobante = :comp WHERE id = :id;"), {"comp": new_json, "id": options_edit[selected_edit_label]})
                         st.cache_data.clear()
-                        st.success("✅ Comprobante guardado.")
+                        st.success("Comprobante guardado.")
                         st.rerun()
 
     render_gastos_editor_y_visor()
+
 
 # =============================================================================
 # TAB 3: PRESUPUESTOS
 # =============================================================================
 with tabs[3]:
-    st.subheader("📋 Presupuesto de Gastos Mensuales")
+    st.markdown('<div class="sx-section-title">Presupuesto mensual</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-section-sub">Comparación entre el monto planeado y la ejecución real del período.</div>', unsafe_allow_html=True)
+
     df_pres_all = load_presupuestos_all()
     df_cierres_aux = load_cierres_diarios()
 
@@ -1560,9 +2127,9 @@ with tabs[3]:
             if m and str(m) not in meses_disponibles:
                 meses_disponibles.append(str(m))
 
-    col_p1, col_p2 = st.columns([1.2, 1])
+    col_p1, col_p2, col_p3 = st.columns([1.4, 3.2, 1.4])
     with col_p1:
-        mes_pres_sel = st.selectbox("Selecciona el Mes del Presupuesto:", sorted(meses_disponibles, reverse=True), key="sb_mes_presupuesto")
+        mes_pres_sel = st.selectbox("Mes del presupuesto", sorted(meses_disponibles, reverse=True), key="sb_mes_presupuesto")
 
     df_pres_mes = df_pres_all[df_pres_all['mes'] == mes_pres_sel].copy() if (not df_pres_all.empty and 'mes' in df_pres_all.columns) else pd.DataFrame()
 
@@ -1582,8 +2149,8 @@ with tabs[3]:
         use_container_width=True,
         column_config={
             "concepto": st.column_config.TextColumn("Concepto / Rubro", required=True),
-            "valor_inicial": st.column_config.NumberColumn("Valor Inicial ($)", format="$%d", min_value=0.0, default=0.0),
-            "valor_final": st.column_config.NumberColumn("Valor Final ($)", format="$%d", min_value=0.0, default=0.0)
+            "valor_inicial": st.column_config.NumberColumn("Valor inicial ($)", format="$%d", min_value=0.0, default=0.0),
+            "valor_final": st.column_config.NumberColumn("Valor final ($)", format="$%d", min_value=0.0, default=0.0)
         },
         key="presupuesto_data_editor"
     )
@@ -1592,51 +2159,59 @@ with tabs[3]:
     tot_pres_final = float(df_pres_edited['valor_final'].sum()) if not df_pres_edited.empty else 0.0
     tot_pres_diff = tot_pres_final - tot_pres_inicial
 
-    col_btn1, _ = st.columns([1, 1])
-    with col_btn1:
-        if st.button("💾 Guardar Presupuesto del Mes", type="primary"):
-            pres_payload = []
-            for _, r in df_pres_edited.iterrows():
-                c_nom = str(r['concepto']).strip()
-                if c_nom:
-                    pres_payload.append({
-                        "mes": mes_pres_sel,
-                        "concepto": c_nom,
-                        "valor_inicial": float(r['valor_inicial']) if pd.notna(r['valor_inicial']) else 0.0,
-                        "valor_final": float(r['valor_final']) if pd.notna(r['valor_final']) else 0.0
-                    })
-            with engine.begin() as conn:
-                conn.execute(text("DELETE FROM presupuestos_mensuales WHERE mes = :mes"), {"mes": mes_pres_sel})
-                if pres_payload:
-                    conn.execute(text("""
-                        INSERT INTO presupuestos_mensuales (mes, concepto, valor_inicial, valor_final)
-                        VALUES (:mes, :concepto, :valor_inicial, :valor_final);
-                    """), pres_payload)
-            st.cache_data.clear()
-            st.success(f"✅ ¡Presupuesto para {mes_pres_sel} guardado!")
-            st.rerun()
-
-    with col_p2:
-        st.write("")
+    with col_p3:
+        st.markdown('<div style="height:22px;"></div>', unsafe_allow_html=True)
         pdf_pres_bytes = generate_pdf_presupuesto(mes_pres_sel, df_pres_edited, tot_pres_inicial, tot_pres_final, tot_pres_diff)
         st.download_button(
-            label="📄 Descargar Presupuesto en PDF",
+            label="Exportar PDF",
             data=pdf_pres_bytes,
             file_name=f"Presupuesto_Salexito_{mes_pres_sel}.pdf",
-            mime="application/pdf"
+            mime="application/pdf",
+            use_container_width=True
         )
 
+    st.write("")
+    if st.button("Guardar presupuesto del mes", type="primary"):
+        pres_payload = []
+        for _, r in df_pres_edited.iterrows():
+            c_nom = str(r['concepto']).strip()
+            if c_nom:
+                pres_payload.append({
+                    "mes": mes_pres_sel,
+                    "concepto": c_nom,
+                    "valor_inicial": float(r['valor_inicial']) if pd.notna(r['valor_inicial']) else 0.0,
+                    "valor_final": float(r['valor_final']) if pd.notna(r['valor_final']) else 0.0
+                })
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM presupuestos_mensuales WHERE mes = :mes"), {"mes": mes_pres_sel})
+            if pres_payload:
+                conn.execute(text("""
+                    INSERT INTO presupuestos_mensuales (mes, concepto, valor_inicial, valor_final)
+                    VALUES (:mes, :concepto, :valor_inicial, :valor_final);
+                """), pres_payload)
+        st.cache_data.clear()
+        st.success(f"Presupuesto de {mes_pres_sel} guardado.")
+        st.rerun()
+
     st.divider()
-    p1, p2, p3 = st.columns(3)
-    p1.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📌 Total Presupuestado</div><div class="kpi-value">{format_cop(tot_pres_inicial)}</div></div>', unsafe_allow_html=True)
-    p2.markdown(f'<div class="kpi-card kpi-green"><div class="kpi-label">🎯 Total Ejecutado</div><div class="kpi-value">{format_cop(tot_pres_final)}</div></div>', unsafe_allow_html=True)
-    p3.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">📊 Diferencia / Variación</div><div class="kpi-value">{format_cop(tot_pres_diff)}</div></div>', unsafe_allow_html=True)
+    render_kpi_grid([
+        {"label": "Total presupuestado", "value": format_cop(tot_pres_inicial), "accent": "blue"},
+        {"label": "Total ejecutado", "value": format_cop(tot_pres_final), "accent": "green"},
+        {
+            "label": "Variación",
+            "value": format_cop(tot_pres_diff),
+            "accent": "amber" if tot_pres_diff != 0 else "slate",
+            "value_color": "#be123c" if tot_pres_diff > 0 else "#059669"
+        }
+    ], cols_class="kpi-grid-3")
+
 
 # =============================================================================
 # TAB 4: MÉTRICAS Y BALANCE GENERAL INTEGRADO
 # =============================================================================
 with tabs[4]:
-    st.subheader("📈 Balance General, Solvencia y Analítica del Negocio")
+    st.markdown('<div class="sx-section-title">Balance general y analítica</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-section-sub">Resumen histórico de liquidez, solvencia, distribución del gasto y evolución de ingresos.</div>', unsafe_allow_html=True)
 
     df_cierres_m = load_cierres_diarios()
     df_gastos_m = load_gastos_ligeros()
@@ -1644,75 +2219,94 @@ with tabs[4]:
 
     bal_global = calcular_resumen_balance_general(df_cierres_m, df_gastos_m, df_deudas_m)
 
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📥 Ingresos Históricos</div><div class="kpi-value">{format_cop(bal_global["ingresos_totales"])}</div><div class="kpi-sub">Gastos: {format_cop(bal_global["gastos_totales"])}</div></div>', unsafe_allow_html=True)
-    m2.markdown(f'<div class="kpi-card kpi-teal"><div class="kpi-label">✨ Acum. Meses Positivos</div><div class="kpi-value">{format_cop(bal_global["total_meses_positivos_global"])}</div><div class="kpi-sub">{bal_global["cant_meses_positivos_global"]} mes(es) en positivo</div></div>', unsafe_allow_html=True)
-
-    c_bruto = "kpi-green" if bal_global['balance_bruto_total'] >= 0 else "kpi-rose"
-    m3.markdown(f'<div class="kpi-card {c_bruto}"><div class="kpi-label">🏦 Balance Sin Deudas</div><div class="kpi-value">{format_cop(bal_global["balance_bruto_total"])}</div><div class="kpi-sub">Arrastre neto (+ y -)</div></div>', unsafe_allow_html=True)
-    m4.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">⏳ Deudas Pendientes</div><div class="kpi-value">{format_cop(bal_global["deudas_pendientes_total"])}</div><div class="kpi-sub">Saldo por pagar</div></div>', unsafe_allow_html=True)
-
-    c_neto = "kpi-purple" if bal_global['balance_neto_con_deudas'] >= 0 else "kpi-rose"
-    m5.markdown(f'<div class="kpi-card {c_neto}"><div class="kpi-label">💎 Balance Neto Real</div><div class="kpi-value">{format_cop(bal_global["balance_neto_con_deudas"])}</div><div class="kpi-sub">Balance global - Deudas</div></div>', unsafe_allow_html=True)
-
-    st.write("")
+    render_kpi_grid([
+        {
+            "label": "Ingresos históricos",
+            "value": format_cop(bal_global["ingresos_totales"]),
+            "accent": "blue",
+            "sub": f"Gastos: {format_cop(bal_global['gastos_totales'])}"
+        },
+        {
+            "label": "Acum. meses positivos",
+            "value": format_cop(bal_global["total_meses_positivos_global"]),
+            "accent": "teal",
+            "sub": f"{bal_global['cant_meses_positivos_global']} mes(es) en positivo"
+        },
+        {
+            "label": "Balance sin deudas",
+            "value": format_cop(bal_global["balance_bruto_total"]),
+            "accent": "green" if bal_global['balance_bruto_total'] >= 0 else "rose",
+            "sub": "Arrastre neto acumulado"
+        },
+        {
+            "label": "Deudas pendientes",
+            "value": format_cop(bal_global["deudas_pendientes_total"]),
+            "accent": "amber",
+            "sub": "Saldo por pagar"
+        },
+        {
+            "label": "Balance neto real",
+            "value": format_cop(bal_global["balance_neto_con_deudas"]),
+            "accent": "slate" if bal_global['balance_neto_con_deudas'] >= 0 else "rose",
+            "value_color": "#059669" if bal_global['balance_neto_con_deudas'] >= 0 else "#be123c",
+            "sub": "Balance global − Deudas"
+        }
+    ], cols_class="kpi-grid-5")
 
     df_flujo = bal_global["df_mensual"]
     if not df_flujo.empty:
-        st.markdown("#### 🧾 Histórico Mensual: Ganancias por Mes vs. Balance Acumulado")
+        st.markdown('<div class="sx-card-heading" style="margin-top:0.5rem;">Histórico mensual: resultado vs. acumulado</div>', unsafe_allow_html=True)
         rows_flujo = []
         for _, r in df_flujo.iterrows():
-            c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#e11d48"
-            c_a = "#0284c7" if r['Ahorro_Acumulado_Global'] >= 0 else "#e11d48"
+            c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#be123c"
+            c_a = "#1d4ed8" if r['Ahorro_Acumulado_Global'] >= 0 else "#be123c"
             signo = "+" if r['Flujo_Mes'] > 0 else ""
             rows_flujo.append(
                 f'<tr>'
-                f'<td style="font-weight:700;">{r["mes_año"]}</td>'
-                f'<td style="text-align:right;">{format_cop(r["Ingresos"])}</td>'
-                f'<td style="text-align:right;">{format_cop(r["Gastos"])}</td>'
-                f'<td style="text-align:right; font-weight:700; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
-                f'<td style="text-align:right; font-weight:800; color:#0d9488;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
-                f'<td style="text-align:right; font-weight:800; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
+                f'<td style="font-weight:600;">{esc(r["mes_año"])}</td>'
+                f'<td class="num-right">{format_cop(r["Ingresos"])}</td>'
+                f'<td class="num-right">{format_cop(r["Gastos"])}</td>'
+                f'<td class="num-right" style="font-weight:600; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
+                f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
+                f'<td class="num-right" style="font-weight:700; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
                 f'</tr>'
             )
 
         html_flujo = (
             '<div class="salexito-table-wrap"><table class="salexito-table">'
-            '<thead><tr style="background-color:#0f172a; color:#ffffff;">'
+            '<thead><tr>'
             '<th>Mes</th>'
-            '<th style="text-align:right;">Ingresos Caja</th>'
-            '<th style="text-align:right;">Gastos Mes</th>'
-            '<th style="text-align:right;">Resultado del Mes (+/-)</th>'
-            '<th style="text-align:right;">Acum. Solo Meses Positivos</th>'
-            '<th style="text-align:right;">Balance Acumulado Global</th>'
-            '</tr></thead><tbody>'
-            + "".join(rows_flujo) +
-            '</tbody></table></div>'
+            '<th class="num-right">Ingresos caja</th>'
+            '<th class="num-right">Gastos mes</th>'
+            '<th class="num-right">Resultado mes</th>'
+            '<th class="num-right">Acum. solo positivos</th>'
+            '<th class="num-right">Balance global</th>'
+            '</tr></thead><tbody>' + "".join(rows_flujo) + '</tbody></table></div>'
         )
         st.markdown(html_flujo, unsafe_allow_html=True)
 
         st.divider()
 
-        col_g_left, col_g_right = st.columns([1.4, 1])
+        col_g_left, col_g_right = st.columns([1.45, 1])
         with col_g_left:
-            st.markdown("#### 📊 Evolución Mensual: Ingresos, Gastos y Acumulado Positivo")
+            st.markdown('<div class="sx-card-heading">Evolución mensual</div>', unsafe_allow_html=True)
             fig_evo = go.Figure()
             fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#10b981'))
-            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#f43f5e'))
-            fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. Meses Positivos', mode='lines+markers', line=dict(color='#0d9488', width=3)))
-            fig_evo.update_layout(
-                barmode='group', plot_bgcolor='white', paper_bgcolor='white',
-                font=dict(color='#0f172a'), margin=dict(l=10, r=10, t=25, b=10),
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
-            )
+            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#cbd5e1'))
+            fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. positivos', mode='lines+markers', line=dict(color='#1d4ed8', width=2.5)))
+            fig_evo.update_layout(barmode='group')
+            apply_chart_theme(fig_evo, height=340, legend_top=True)
             st.plotly_chart(fig_evo, use_container_width=True)
 
         with col_g_right:
-            st.markdown("#### 🍩 Distribución de Gastos por Categoría")
+            st.markdown('<div class="sx-card-heading">Gastos por categoría</div>', unsafe_allow_html=True)
             if not df_gastos_m.empty:
                 df_cat_sum = df_gastos_m.assign(monto_abs=df_gastos_m['monto'].abs()).groupby('categoria')['monto_abs'].sum().reset_index()
-                fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.45, color_discrete_sequence=px.colors.qualitative.Set2)
-                fig_pie.update_layout(plot_bgcolor='white', paper_bgcolor='white', font=dict(color='#0f172a'), margin=dict(l=10, r=10, t=25, b=10))
+                palette_corp = ['#0f172a', '#1d4ed8', '#0d9488', '#10b981', '#64748b', '#94a3b8']
+                fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.58, color_discrete_sequence=palette_corp)
+                fig_pie.update_traces(textposition='inside', textinfo='percent', textfont=dict(color='#ffffff', size=11))
+                apply_chart_theme(fig_pie, height=340, legend_top=False)
+                fig_pie.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5, font=dict(size=11)))
                 st.plotly_chart(fig_pie, use_container_width=True)
             else:
                 st.info("Sin gastos registrados para categorizar.")
@@ -1722,23 +2316,26 @@ with tabs[4]:
             c_tmp = df_cierres_m.copy()
             c_tmp['mes'] = pd.to_datetime(c_tmp['fecha'], errors='coerce').dt.strftime('%Y-%m')
             meses_m_disp = sorted(c_tmp['mes'].dropna().unique())
-            mes_sel_graf = st.selectbox("📅 Ver Facturación Día a Día del Mes:", meses_m_disp, index=len(meses_m_disp)-1, key="metricas_mes_diario")
+            col_sel_d, _ = st.columns([1.4, 3.6])
+            with col_sel_d:
+                mes_sel_graf = st.selectbox("Facturación diaria del mes", meses_m_disp, index=len(meses_m_disp) - 1, key="metricas_mes_diario")
             df_c_graf = c_tmp[c_tmp['mes'] == mes_sel_graf].copy()
             prom_dia = df_c_graf['total'].mean() if not df_c_graf.empty else 0.0
 
             fig_bar = px.bar(
                 df_c_graf, x="fecha", y="total", text_auto='.2s',
-                title=f"Facturación Diaria ({mes_sel_graf}) • Promedio Diario: {format_cop(prom_dia)}",
+                title=f"Facturación diaria ({mes_sel_graf}) · Promedio: {format_cop(prom_dia)}",
                 labels={"fecha": "Día", "total": "Facturación ($)"},
-                color_discrete_sequence=['#10b981']
+                color_discrete_sequence=['#1d4ed8']
             )
             if prom_dia > 0:
-                fig_bar.add_hline(y=prom_dia, line_dash="dash", line_color="#0284c7", annotation_text="Promedio")
-            fig_bar.update_layout(plot_bgcolor='white', paper_bgcolor='white', font=dict(color='#0f172a'), yaxis=dict(showgrid=True, gridcolor='#f1f5f9'))
+                fig_bar.add_hline(y=prom_dia, line_dash="dash", line_color="#059669", annotation_text="Promedio")
+            apply_chart_theme(fig_bar, height=320, legend_top=False)
+            fig_bar.update_layout(title=dict(font=dict(size=13, color="#0f172a"), x=0.01))
             st.plotly_chart(fig_bar, use_container_width=True)
 
     st.divider()
-    st.markdown("#### 📓 Estado de Cuentas por Pagar Activas")
+    st.markdown('<div class="sx-card-heading">Estado de cuentas por pagar activas</div>', unsafe_allow_html=True)
     if not df_deudas_m.empty:
         df_d_pend = df_deudas_m[df_deudas_m['estado'] != 'Saldada'].copy()
         if not df_d_pend.empty:
@@ -1750,23 +2347,23 @@ with tabs[4]:
                 df_d_pend,
                 x="concepto",
                 y=["monto_abonado", "Pendiente"],
-                title="Deudas Pendientes: Pagado vs. Saldo Restante",
                 labels={"value": "Monto ($)", "concepto": "Acreedor / Concepto", "variable": "Estado"},
-                color_discrete_map={"monto_abonado": "#10b981", "Pendiente": "#f43f5e"}
+                color_discrete_map={"monto_abonado": "#10b981", "Pendiente": "#be123c"}
             )
-            fig_deudas.update_layout(plot_bgcolor='white', paper_bgcolor='white', font=dict(color='#0f172a'))
+            apply_chart_theme(fig_deudas, height=320, legend_top=True)
             st.plotly_chart(fig_deudas, use_container_width=True)
         else:
-            st.success("🎉 ¡Excelente! No tienes deudas pendientes por pagar.")
+            st.success("No hay deudas pendientes por pagar.")
     else:
         st.info("No hay deudas registradas.")
+
 
 # =============================================================================
 # TAB 5: EDICIÓN / HISTÓRICO DE CIERRES
 # =============================================================================
 with tabs[5]:
-    st.subheader("⚙️ Edición Rápida de Cierres Diarios e Ingresos")
-    st.write("Modifica directamente cualquier cierre diario si hubo un error en fecha, efectivo, Nequi, Daviplata o Banco.")
+    st.markdown('<div class="sx-section-title">Histórico de cierres diarios</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-section-sub">Edita directamente cualquier cierre diario si hubo un ajuste en fecha, efectivo, Nequi, Daviplata o banco.</div>', unsafe_allow_html=True)
 
     df_all = load_cierres_diarios().sort_values(by="fecha", ascending=False)
 
@@ -1787,7 +2384,8 @@ with tabs[5]:
             key="historico_editor"
         )
 
-        if st.button("💾 Guardar Cambios en Cierres Diarios", type="primary"):
+        st.write("")
+        if st.button("Guardar cambios en cierres diarios", type="primary"):
             cierres_payload = []
             for _, r in df_edit_hist.iterrows():
                 if pd.notna(r['fecha']) and str(r['fecha']).strip():
@@ -1815,26 +2413,28 @@ with tabs[5]:
                     """), cierres_payload)
 
             st.cache_data.clear()
-            st.success("✅ ¡Cierres de caja actualizados al instante!")
+            st.success("Cierres de caja actualizados correctamente.")
             st.rerun()
+
 
 # =============================================================================
 # TAB 6: CUENTAS POR PAGAR (FILTROS AVANZADOS, PDF FILTRADO Y ZERO DUPLICADOS)
 # =============================================================================
 with tabs[6]:
-    st.subheader("📓 Control de Cuentas por Pagar (Deudas)")
+    st.markdown('<div class="sx-section-title">Cuentas por pagar</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-section-sub">Control de obligaciones, abonos parciales sin duplicados y exportación filtrada.</div>', unsafe_allow_html=True)
 
-    with st.expander("➕ Registrar Nueva Deuda"):
+    with st.expander("Registrar nueva deuda"):
         with st.form("form_nueva_deuda", clear_on_submit=True):
             c_d1, c_d2, c_d3 = st.columns(3)
             with c_d1:
-                mes_origen = st.text_input("Mes de Origen (Ej: 2026-12):", value=date.today().strftime('%Y-%m'))
+                mes_origen = st.text_input("Mes de origen (Ej: 2026-12)", value=date.today().strftime('%Y-%m'))
             with c_d2:
-                concepto_deuda = st.text_input("Concepto / A quién se le debe:")
+                concepto_deuda = st.text_input("Concepto / Acreedor")
             with c_d3:
-                monto_total_deuda = st.number_input("Monto Total ($):", min_value=0.0, step=1000.0, format="%d", value=None)
+                monto_total_deuda = st.number_input("Monto total ($)", min_value=0.0, step=1000.0, format="%d", value=None)
 
-            if st.form_submit_button("💾 Guardar Deuda", type="primary"):
+            if st.form_submit_button("Guardar deuda", type="primary"):
                 if concepto_deuda and concepto_deuda.strip() and monto_total_deuda is not None and monto_total_deuda > 0:
                     with engine.begin() as conn:
                         if db_type == "postgres":
@@ -1848,7 +2448,7 @@ with tabs[6]:
                             "monto": float(monto_total_deuda)
                         })
                     st.cache_data.clear()
-                    st.success("✅ Deuda registrada correctamente.")
+                    st.success("Deuda registrada correctamente.")
                     st.rerun()
 
     df_deudas = load_cuentas_por_pagar()
@@ -1859,7 +2459,7 @@ with tabs[6]:
         df_pendientes = df_deudas[df_deudas['estado'] != 'Saldada'].copy()
 
         if not df_pendientes.empty:
-            st.markdown("##### 💸 Registrar Abono a Deuda Activa")
+            st.markdown('<div class="sx-card-heading" style="margin-top:0.85rem;">Registrar abono a deuda activa</div>', unsafe_allow_html=True)
             opciones_selector = []
             pendientes_records = df_pendientes.to_dict('records')
             for r in pendientes_records:
@@ -1867,19 +2467,18 @@ with tabs[6]:
                 opciones_selector.append(f"[{r['mes_origen']}] {r['concepto']} — Falta: {format_cop(falta)}")
 
             with st.form("form_registro_abono", clear_on_submit=True):
-                col_ab1, col_ab2 = st.columns([2, 1])
+                col_ab1, col_ab2 = st.columns([2.5, 1])
                 with col_ab1:
-                    deuda_sel = st.selectbox("Selecciona la deuda a abonar:", opciones_selector)
+                    deuda_sel = st.selectbox("Deuda a abonar", opciones_selector)
                     col_ab_in1, col_ab_in2 = st.columns(2)
                     with col_ab_in1:
-                        monto_abono = st.number_input("Monto a abonar ($):", min_value=0.0, step=1000.0, format="%d", value=None)
+                        monto_abono = st.number_input("Monto a abonar ($)", min_value=0.0, step=1000.0, format="%d", value=None)
                     with col_ab_in2:
-                        fecha_abono = st.date_input("Fecha del abono (Salida de caja):", value=date.today())
+                        fecha_abono = st.date_input("Fecha del abono", value=date.today())
 
                 with col_ab2:
-                    st.write("")
-                    st.write("")
-                    submit_abono = st.form_submit_button("💸 Aplicar Abono", type="primary", use_container_width=True)
+                    st.markdown('<div style="height:48px;"></div>', unsafe_allow_html=True)
+                    submit_abono = st.form_submit_button("Aplicar abono", type="primary", use_container_width=True)
 
                 if submit_abono and monto_abono is not None and monto_abono > 0:
                     idx_sel = opciones_selector.index(deuda_sel)
@@ -1894,7 +2493,7 @@ with tabs[6]:
                     clave_nueva = (fecha_str, round(monto_val, 2))
 
                     if clave_nueva in {(f, round(m, 2)) for f, m in pagos_existentes}:
-                        st.warning(f"⚠️ Ya existe un abono registrado el {fecha_str} por {format_cop(monto_val)} para esta deuda. No se duplicó.")
+                        st.warning(f"Ya existe un abono el {fecha_str} por {format_cop(monto_val)} para esta deuda. No se duplicó.")
                     else:
                         pagos_existentes.append((fecha_str, monto_val))
                         pagos_existentes.sort(key=lambda x: x[0])
@@ -1931,7 +2530,7 @@ with tabs[6]:
                             })
 
                         st.cache_data.clear()
-                        st.success("✅ Abono aplicado y sincronizado con Gastos Mensuales.")
+                        st.success("Abono aplicado y sincronizado con Gastos Mensuales.")
                         st.rerun()
 
         st.divider()
@@ -1939,17 +2538,17 @@ with tabs[6]:
         @fragment_decorator
         def render_explorador_deudas():
             df_d_base = load_cuentas_por_pagar()
-            st.markdown("##### 🔍 Explorador y Filtros de Cuentas por Pagar")
+            st.markdown('<div class="sx-card-heading">Explorador y filtros</div>', unsafe_allow_html=True)
 
             meses_deudas = ["Todos"] + sorted([str(m) for m in df_d_base['mes_origen'].dropna().unique() if str(m).strip()], reverse=True)
 
-            f_col1, f_col2, f_col3, f_col4 = st.columns([1.2, 1.2, 1.6, 1.2])
+            f_col1, f_col2, f_col3, f_col4 = st.columns([1.2, 1.2, 1.8, 1.2])
             with f_col1:
-                filtro_mes_d = st.selectbox("📅 Mes de Origen:", meses_deudas, key="filtro_deudas_mes")
+                filtro_mes_d = st.selectbox("Mes de origen", meses_deudas, key="filtro_deudas_mes")
             with f_col2:
-                filtro_estado_d = st.selectbox("📌 Estado:", ["Todas", "Pendiente", "Saldada"], key="filtro_deudas_estado")
+                filtro_estado_d = st.selectbox("Estado", ["Todas", "Pendiente", "Saldada"], key="filtro_deudas_estado")
             with f_col3:
-                filtro_texto_d = st.text_input("🔎 Buscar Concepto:", placeholder="Ej: Ana, Fotocopiadora...", key="filtro_deudas_txt")
+                filtro_texto_d = st.text_input("Buscar concepto", placeholder="Ej: Ana, Fotocopiadora...", key="filtro_deudas_txt")
 
             df_filtrado = df_d_base.copy()
             if filtro_mes_d != "Todos":
@@ -1962,12 +2561,12 @@ with tabs[6]:
             filtro_etiqueta = f"Mes: {filtro_mes_d} | Estado: {filtro_estado_d}" + (f" | Búsqueda: '{filtro_texto_d.strip()}'" if filtro_texto_d.strip() else "")
 
             with f_col4:
-                st.write("")
+                st.markdown('<div style="height:22px;"></div>', unsafe_allow_html=True)
                 if not df_filtrado.empty:
                     pdf_filtrado_bytes = generate_pdf_deudas(df_filtrado, filtro_desc=filtro_etiqueta)
                     nombre_pdf = f"Deudas_{filtro_mes_d}_{filtro_estado_d}.pdf".replace(" ", "_")
                     st.download_button(
-                        label="📄 Exportar Filtro PDF",
+                        label="Exportar PDF",
                         data=pdf_filtrado_bytes,
                         file_name=nombre_pdf,
                         mime="application/pdf",
@@ -1983,13 +2582,12 @@ with tabs[6]:
             tot_f_pendiente = max(0.0, tot_f_global - tot_f_abonado)
             pct_pagado = (tot_f_abonado / tot_f_global * 100.0) if tot_f_global > 0 else 100.0
 
-            d1, d2, d3, d4 = st.columns(4)
-            d1.markdown(f'<div class="kpi-card kpi-blue"><div class="kpi-label">📋 Total Filtrado</div><div class="kpi-value">{format_cop(tot_f_global)}</div><div class="kpi-sub">{len(df_filtrado)} obligación(es)</div></div>', unsafe_allow_html=True)
-            d2.markdown(f'<div class="kpi-card kpi-green"><div class="kpi-label">✅ Total Abonado</div><div class="kpi-value">{format_cop(tot_f_abonado)}</div><div class="kpi-sub">Avance: {pct_pagado:.1f}%</div></div>', unsafe_allow_html=True)
-            d3.markdown(f'<div class="kpi-card kpi-rose"><div class="kpi-label">⏳ Saldo Pendiente</div><div class="kpi-value">{format_cop(tot_f_pendiente)}</div><div class="kpi-sub">Por pagar según filtro</div></div>', unsafe_allow_html=True)
-            d4.markdown(f'<div class="kpi-card kpi-amber"><div class="kpi-label">📊 Progreso Pago</div><div class="kpi-value">{pct_pagado:.1f}%</div><div class="kpi-sub">{filtro_mes_d} • {filtro_estado_d}</div></div>', unsafe_allow_html=True)
-
-            st.write("")
+            render_kpi_grid([
+                {"label": "Total filtrado", "value": format_cop(tot_f_global), "accent": "blue", "sub": f"{len(df_filtrado)} obligación(es)"},
+                {"label": "Total abonado", "value": format_cop(tot_f_abonado), "accent": "green", "sub": f"Avance: {pct_pagado:.1f}%"},
+                {"label": "Saldo pendiente", "value": format_cop(tot_f_pendiente), "accent": "rose", "value_color": "#be123c", "sub": "Por pagar según filtro"},
+                {"label": "Progreso de pago", "value": f"{pct_pagado:.1f}%", "accent": "slate", "sub": f"{filtro_mes_d} · {filtro_estado_d}"}
+            ], cols_class="kpi-grid-4")
 
             rows_deudas = []
             for _, r in df_filtrado.iterrows():
@@ -1998,25 +2596,23 @@ with tabs[6]:
                 pen = max(0.0, tot - abo)
                 pagos_list = parse_historial_pagos(r.get('historial_pagos', ''))
                 if pagos_list:
-                    hist_badges = " ".join([
-                        f'<span style="display:inline-block; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; padding:2px 7px; margin:2px 2px 2px 0; font-size:12px;">{f}: <b>{format_cop(m)}</b></span>'
+                    hist_badges = "".join([
+                        f'<span class="abono-chip">{esc(f)}: <b>{format_cop(m)}</b></span>'
                         for f, m in pagos_list
                     ])
                 else:
-                    hist_badges = '<span style="color:#94a3b8; font-size:12px;">Sin abonos</span>'
+                    hist_badges = '<span style="color:#94a3b8; font-size:0.75rem;">Sin abonos</span>'
 
                 es_saldada = str(r['estado']).strip() == 'Saldada'
-                badge_bg = "#dcfce7" if es_saldada else "#ffe4e6"
-                badge_fg = "#15803d" if es_saldada else "#be123c"
-                estado_badge = f'<span style="background-color:{badge_bg}; color:{badge_fg}; font-weight:700; padding:4px 10px; border-radius:999px; font-size:12px;">{r["estado"]}</span>'
+                estado_badge = f'<span class="badge-ok">{esc(r["estado"])}</span>' if es_saldada else f'<span class="badge-pending">{esc(r["estado"])}</span>'
 
                 rows_deudas.append(
                     f'<tr>'
-                    f'<td style="font-weight:700; white-space:nowrap;">{r["mes_origen"]}</td>'
-                    f'<td style="font-weight:600;">{r["concepto"]}</td>'
-                    f'<td style="text-align:right;">{format_cop(tot)}</td>'
-                    f'<td style="text-align:right; color:#059669; font-weight:600;">{format_cop(abo)}</td>'
-                    f'<td style="text-align:right; font-weight:800; color:#be123c;">{format_cop(pen)}</td>'
+                    f'<td style="font-weight:500; white-space:nowrap;">{esc(r["mes_origen"])}</td>'
+                    f'<td style="font-weight:600;">{esc(r["concepto"])}</td>'
+                    f'<td class="num-right">{format_cop(tot)}</td>'
+                    f'<td class="num-right" style="color:#059669; font-weight:500;">{format_cop(abo)}</td>'
+                    f'<td class="num-right" style="font-weight:700; color:#be123c;">{format_cop(pen)}</td>'
                     f'<td>{hist_badges}</td>'
                     f'<td style="text-align:center;">{estado_badge}</td>'
                     f'</tr>'
@@ -2024,23 +2620,23 @@ with tabs[6]:
 
             html_deudas = (
                 '<div class="salexito-table-wrap"><table class="salexito-table">'
-                '<thead><tr style="background-color:#0284c7; color:#ffffff;">'
+                '<thead><tr>'
                 '<th>Mes</th>'
                 '<th>Concepto</th>'
-                '<th style="text-align:right;">Monto Total</th>'
-                '<th style="text-align:right;">Abonado</th>'
-                '<th style="text-align:right;">Pendiente</th>'
-                '<th>Historial de Abonos</th>'
+                '<th class="num-right">Monto total</th>'
+                '<th class="num-right">Abonado</th>'
+                '<th class="num-right">Pendiente</th>'
+                '<th>Historial de abonos</th>'
                 '<th style="text-align:center;">Estado</th>'
-                '</tr></thead><tbody>'
-                + "".join(rows_deudas) +
-                f'<tr style="background-color:#f0f9ff; color:#0369a1; font-weight:800;">'
-                f'<td colspan="2">TOTALES DE LA SELECCIÓN</td>'
-                f'<td style="text-align:right;">{format_cop(tot_f_global)}</td>'
-                f'<td style="text-align:right; color:#059669;">{format_cop(tot_f_abonado)}</td>'
-                f'<td style="text-align:right; color:#be123c;">{format_cop(tot_f_pendiente)}</td>'
-                f'<td colspan="2"></td>'
-                f'</tr></tbody></table></div>'
+                '</tr></thead>'
+                '<tbody>' + "".join(rows_deudas) + '</tbody>'
+                '<tfoot><tr>'
+                '<td colspan="2">TOTALES DE LA SELECCIÓN</td>'
+                f'<td class="num-right">{format_cop(tot_f_global)}</td>'
+                f'<td class="num-right" style="color:#059669;">{format_cop(tot_f_abonado)}</td>'
+                f'<td class="num-right" style="color:#be123c;">{format_cop(tot_f_pendiente)}</td>'
+                '<td colspan="2"></td>'
+                '</tr></tfoot></table></div>'
             )
 
             st.markdown(html_deudas, unsafe_allow_html=True)
@@ -2048,8 +2644,8 @@ with tabs[6]:
         render_explorador_deudas()
 
         st.write("")
-        with st.expander("✏️ Modo Edición de Deudas (Corregir montos, fechas o eliminar abonos)"):
-            st.info("💡 **Sincronización Inteligente:** Al guardar, el sistema depura automáticamente cualquier abono repetido en la misma fecha y valor, recalcula el saldo y actualiza tus Gastos Mensuales en un solo lote.")
+        with st.expander("Modo edición de deudas (corregir montos, fechas o eliminar abonos)"):
+            st.caption("Al guardar, el sistema depura abonos repetidos en la misma fecha y valor, recalcula el saldo y sincroniza Gastos Mensuales en un solo lote.")
 
             df_editor_deudas = st.data_editor(
                 df_deudas[['id', 'mes_origen', 'concepto', 'monto_total', 'monto_abonado', 'historial_pagos', 'estado']],
@@ -2057,19 +2653,20 @@ with tabs[6]:
                 use_container_width=True,
                 column_config={
                     "id": st.column_config.NumberColumn("ID", disabled=True),
-                    "mes_origen": st.column_config.TextColumn("Mes Origen", required=True),
+                    "mes_origen": st.column_config.TextColumn("Mes origen", required=True),
                     "concepto": st.column_config.TextColumn("Concepto", required=True),
                     "monto_total": st.column_config.NumberColumn("Total ($)", format="%d", required=True),
                     "monto_abonado": st.column_config.NumberColumn("Abonado (Auto)", disabled=True),
-                    "historial_pagos": st.column_config.TextColumn("Historial Abonos (AAAA-MM-DD: $Valor)"),
+                    "historial_pagos": st.column_config.TextColumn("Historial (AAAA-MM-DD: $Valor)"),
                     "estado": st.column_config.TextColumn("Estado (Auto)", disabled=True)
                 },
                 key="tabla_edicion_deudas"
             )
 
+            st.write("")
             col_ed_btn1, col_ed_btn2 = st.columns([1.5, 1.5])
             with col_ed_btn1:
-                if st.button("💾 Guardar Cambios en Deudas", type="primary", use_container_width=True):
+                if st.button("Guardar cambios en deudas", type="primary", use_container_width=True):
                     original_ids = set(df_deudas['id'].dropna().astype(int).tolist())
                     edited_ids = set(df_editor_deudas['id'].dropna().astype(int).tolist())
                     deudas_eliminadas = original_ids - edited_ids
@@ -2147,12 +2744,12 @@ with tabs[6]:
                             """), gastos_a_insertar)
 
                     st.cache_data.clear()
-                    st.success("✅ Cambios guardados sin duplicados y sincronizados con Gastos Mensuales.")
+                    st.success("Cambios guardados sin duplicados y sincronizados con Gastos Mensuales.")
                     st.rerun()
 
             with col_ed_btn2:
-                if st.button("🧹 Ejecutar Limpieza Profunda de Duplicados", use_container_width=True):
+                if st.button("Limpiar duplicados en base de datos", use_container_width=True):
                     limpiar_abonos_duplicados_db()
                     st.cache_data.clear()
-                    st.success("✅ Base de datos auditada y duplicados eliminados.")
+                    st.success("Base de datos auditada y duplicados eliminados.")
                     st.rerun()
