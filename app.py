@@ -57,21 +57,32 @@ def get_logo_html():
                     b64 = base64.b64encode(f.read()).decode("utf-8")
                 ext = "png" if candidate.lower().endswith(".png") else "jpeg"
                 return (
-                    f'<img src="data:image/{ext};base64,{b64}" '
-                    f'style="height:44px; width:44px; object-fit:contain; border-radius:10px; '
-                    f'background:#ffffff; border:1px solid #e5e7eb; padding:3px; flex-shrink:0;"/>'
+                    f'<div class="sx-logo-frame">'
+                    f'<img src="data:image/{ext};base64,{b64}" alt="Logo" />'
+                    f'</div>'
                 )
             except Exception:
                 pass
     return (
-        '<div style="width:42px; height:42px; border-radius:10px; background:#0f172a; '
-        'color:#ffffff; display:flex; align-items:center; justify-content:center; '
-        'font-size:15px; font-weight:700; letter-spacing:0.04em; flex-shrink:0;">PS</div>'
+        '<div class="sx-logo-monogram">PS</div>'
     )
 
 
+def get_kpi_icon_svg(accent):
+    """Iconos SVG minimalistas para enriquecer visualmente las tarjetas KPI."""
+    icons = {
+        "green": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+        "blue": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+        "amber": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>',
+        "teal": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+        "rose": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>',
+        "slate": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+    }
+    return icons.get(accent, icons["slate"])
+
+
 def render_kpi_grid(cards, cols_class="kpi-grid-5"):
-    """Renderiza tarjetas KPI con CSS Grid responsivo (se ajusta a cualquier monitor)."""
+    """Renderiza tarjetas KPI con acabados pulidos, borde de acento e icono SVG."""
     parts = [f'<div class="kpi-grid {cols_class}">']
     for c in cards:
         accent = c.get("accent", "slate")
@@ -79,10 +90,14 @@ def render_kpi_grid(cards, cols_class="kpi-grid-5"):
         value = esc(c.get("value", "$0"))
         sub = c.get("sub", "")
         val_color = c.get("value_color", "#0f172a")
-        sub_html = f'<div class="kpi-sub">{esc(sub)}</div>' if sub else ""
+        icon_svg = get_kpi_icon_svg(accent)
+        sub_html = f'<div class="kpi-sub">{esc(sub)}</div>' if sub else '<div class="kpi-sub-spacer"></div>'
         parts.append(
             f'<div class="kpi-card kpi-{accent}">'
-            f'<div class="kpi-label"><span class="kpi-dot dot-{accent}"></span>{label}</div>'
+            f'<div class="kpi-top">'
+            f'<div class="kpi-label">{label}</div>'
+            f'<div class="kpi-icon-badge icon-{accent}">{icon_svg}</div>'
+            f'</div>'
             f'<div class="kpi-value" style="color:{val_color};">{value}</div>'
             f'{sub_html}'
             f'</div>'
@@ -92,15 +107,15 @@ def render_kpi_grid(cards, cols_class="kpi-grid-5"):
 
 
 def apply_chart_theme(fig, height=340, legend_top=True):
-    """Aplica estilo visual unificado minimalista a gráficos Plotly."""
+    """Aplica estilo visual unificado minimalista y pulido a gráficos Plotly."""
     layout_kwargs = dict(
         height=height,
-        plot_bgcolor="#ffffff",
-        paper_bgcolor="#ffffff",
+        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, -apple-system, BlinkMacSystemFont, sans-serif", color="#334155", size=12),
         margin=dict(l=8, r=8, t=36 if legend_top else 24, b=12),
-        xaxis=dict(showgrid=False, linecolor="#e5e7eb", tickfont=dict(color="#64748b", size=11)),
-        yaxis=dict(showgrid=True, gridcolor="#f1f5f9", zerolinecolor="#e2e8f0", tickfont=dict(color="#64748b", size=11)),
+        xaxis=dict(showgrid=False, linecolor="#e2e8f0", tickfont=dict(color="#64748b", size=11)),
+        yaxis=dict(showgrid=True, gridcolor="#f1f5f9", zerolinecolor="#cbd5e1", tickfont=dict(color="#64748b", size=11)),
         hoverlabel=dict(bgcolor="#0f172a", bordercolor="#0f172a", font=dict(color="#ffffff", size=12))
     )
     if legend_top:
@@ -113,37 +128,41 @@ def apply_chart_theme(fig, height=340, legend_top=True):
 
 
 # -----------------------------------------------------------------------------
-# SISTEMA DE DISEÑO GLOBAL (MINIMALISTA, CORPORATIVO Y FLUIDO PARA PANTALLAS EXTERNAS)
+# SISTEMA DE DISEÑO GLOBAL (MINIMALISTA, PULIDO Y CON PERSONALIDAD FINTECH)
 # -----------------------------------------------------------------------------
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root {
-    --sx-bg: #f4f6f9;
+    --sx-bg: #f3f6fb;
+    --sx-bg-accent: radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.055), transparent 42%),
+                    radial-gradient(circle at 90% 4%, rgba(16, 185, 129, 0.05), transparent 36%);
     --sx-surface: #ffffff;
-    --sx-surface-subtle: #f8fafc;
-    --sx-border: #e5e7eb;
-    --sx-border-strong: #cbd5e1;
+    --sx-surface-subtle: #f8fafd;
+    --sx-border: #e4eaf3;
+    --sx-border-strong: #cdd7e5;
     --sx-text: #0f172a;
     --sx-text-secondary: #475569;
     --sx-text-muted: #64748b;
-    --sx-primary: #1d4ed8;
-    --sx-primary-hover: #1e40af;
+    --sx-primary: #2563eb;
+    --sx-primary-hover: #1d4ed8;
     --sx-emerald: #059669;
     --sx-emerald-hover: #047857;
-    --sx-rose: #be123c;
-    --sx-amber: #b45309;
-    --sx-teal: #0f766e;
+    --sx-rose: #e11d48;
+    --sx-amber: #d97706;
+    --sx-teal: #0d9488;
     --sx-slate: #334155;
-    --sx-radius: 12px;
-    --sx-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-    --sx-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+    --sx-radius: 14px;
+    --sx-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.025);
+    --sx-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
     color-scheme: light !important;
 }
 
 html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .stApp {
     background-color: var(--sx-bg) !important;
+    background-image: var(--sx-bg-accent) !important;
+    background-attachment: fixed !important;
     color: var(--sx-text) !important;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
     overflow-x: hidden !important;
@@ -156,7 +175,7 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .
 
 [data-testid="stHeader"] {
     background: transparent !important;
-    height: 2.25rem !important;
+    height: 2.1rem !important;
 }
 
 /* Ajuste fluido para laptops, 1080p, 1440p, 4K y ultrawide */
@@ -165,47 +184,65 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .
 [data-testid="stAppViewBlockContainer"],
 .main .block-container {
     width: 100% !important;
-    max-width: min(96vw, 2100px) !important;
+    max-width: min(96vw, 2000px) !important;
     margin: 0 auto !important;
-    padding: 2.6rem clamp(1rem, 2.4vw, 2.5rem) 3rem clamp(1rem, 2.4vw, 2.5rem) !important;
+    padding: 2.2rem clamp(1rem, 2.4vw, 2.5rem) 3.2rem clamp(1rem, 2.4vw, 2.5rem) !important;
     box-sizing: border-box !important;
 }
 
-/* Tipografía base limpia */
-h1, h2, h3, h4, h5, p, span, div {
+/* Tipografía base */
+h1, h2, h3, h4, h5 {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+}
+
+p, span, div {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .sx-section-title {
-    font-size: 1.05rem;
-    font-weight: 600;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 1.08rem;
+    font-weight: 700;
     color: var(--sx-text);
-    letter-spacing: -0.015em;
-    margin: 0.25rem 0 0.15rem 0;
+    letter-spacing: -0.02em;
+    margin: 0.2rem 0 0.12rem 0;
 }
 
 .sx-section-sub {
-    font-size: 0.8125rem;
+    font-size: 0.82rem;
     color: var(--sx-text-muted);
-    margin: 0 0 0.85rem 0;
+    margin: 0 0 0.95rem 0;
 }
 
 .sx-card-heading {
-    font-size: 0.875rem;
-    font-weight: 600;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
     color: var(--sx-text);
-    margin: 0 0 0.65rem 0;
+    margin: 0.1rem 0 0.7rem 0;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 8px;
+    letter-spacing: -0.01em;
 }
 
-/* Barra superior unificada */
+.sx-card-heading::before {
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 15px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, #2563eb 0%, #10b981 100%);
+    flex-shrink: 0;
+}
+
+/* Barra superior unificada con acabado premium */
 [data-testid="stHorizontalBlock"]:has(.sx-topbar) {
-    background-color: var(--sx-surface);
+    background: linear-gradient(135deg, #ffffff 0%, #f9fbff 100%);
     border: 1px solid var(--sx-border);
-    border-radius: 14px;
-    padding: 12px 18px;
+    border-top: 3px solid var(--sx-primary);
+    border-radius: 16px;
+    padding: 14px 20px;
     margin-bottom: 18px;
     box-shadow: var(--sx-shadow-sm);
     align-items: center !important;
@@ -216,7 +253,7 @@ h1, h2, h3, h4, h5, p, span, div {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 16px;
     width: 100%;
     flex-wrap: wrap;
 }
@@ -224,8 +261,47 @@ h1, h2, h3, h4, h5, p, span, div {
 .sx-brand {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     min-width: 0;
+}
+
+.sx-logo-frame {
+    height: 48px;
+    width: 48px;
+    border-radius: 13px;
+    background: #ffffff;
+    border: 1px solid var(--sx-border);
+    padding: 3px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.sx-logo-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 9px;
+}
+
+.sx-logo-monogram {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25);
 }
 
 .sx-brand-text {
@@ -233,90 +309,88 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 .sx-title {
-    font-size: clamp(1.05rem, 1.3vw, 1.25rem);
-    font-weight: 700;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
+    font-size: clamp(1.18rem, 1.45vw, 1.45rem) !important;
+    font-weight: 800 !important;
     color: var(--sx-text) !important;
-    margin: 0;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    margin: 0 !important;
+    padding: 0 !important;
+    letter-spacing: -0.025em !important;
+    line-height: 1.15 !important;
 }
 
 .sx-subtitle {
-    font-size: 0.8rem;
+    font-size: 0.81rem;
     color: var(--sx-text-muted) !important;
-    margin: 2px 0 0 0;
-    font-weight: 400;
+    margin: 3px 0 0 0;
+    font-weight: 500;
     line-height: 1.3;
 }
 
 .sx-status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     background-color: #ecfdf5;
     color: #065f46 !important;
     border: 1px solid #a7f3d0;
-    padding: 4px 10px;
+    padding: 5px 12px;
     border-radius: 999px;
     font-size: 0.72rem;
     font-weight: 600;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.025em;
     white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(16, 185, 129, 0.08);
 }
 
 .sx-status-dot {
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
     background-color: #10b981;
     display: inline-block;
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
 }
 
-/* Navegación por pestañas (estilo línea inferior SaaS) */
+/* Navegación por pestañas tipo Segmented Control moderno */
 .stTabs [data-baseweb="tab-list"] {
-    background-color: transparent !important;
-    border: none !important;
-    border-bottom: 1px solid var(--sx-border) !important;
-    border-radius: 0 !important;
-    padding: 0 !important;
-    gap: 2px !important;
-    box-shadow: none !important;
+    background-color: #e9eff7 !important;
+    border: 1px solid #dce5f2 !important;
+    border-radius: 12px !important;
+    padding: 4px !important;
+    gap: 3px !important;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
     flex-wrap: nowrap !important;
     scrollbar-width: thin;
 }
 
-.stTabs [data-baseweb="tab-border"] {
-    display: none !important;
-}
-
+.stTabs [data-baseweb="tab-border"],
 .stTabs [data-baseweb="tab-highlight"] {
-    background-color: var(--sx-primary) !important;
-    height: 2px !important;
-    border-radius: 2px !important;
+    display: none !important;
 }
 
 .stTabs [data-baseweb="tab"] {
     background-color: transparent !important;
-    border: none !important;
-    border-radius: 8px 8px 0 0 !important;
-    padding: 10px 15px !important;
+    border: 1px solid transparent !important;
+    border-radius: 9px !important;
+    padding: 8px 15px !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
-    transition: background-color 0.15s ease, color 0.15s ease !important;
+    transition: all 0.18s ease !important;
 }
 
 .stTabs [data-baseweb="tab"] p,
 .stTabs [data-baseweb="tab"] [data-testid="stMarkdownContainer"] p {
-    color: var(--sx-text-muted) !important;
+    color: #475569 !important;
     font-weight: 500 !important;
-    font-size: 0.84rem !important;
+    font-size: 0.83rem !important;
     margin: 0 !important;
 }
 
 .stTabs [data-baseweb="tab"]:hover {
-    background-color: rgba(15, 23, 42, 0.03) !important;
+    background-color: rgba(255, 255, 255, 0.55) !important;
 }
 
 .stTabs [data-baseweb="tab"]:hover p,
@@ -325,32 +399,32 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 .stTabs [data-baseweb="tab"][aria-selected="true"] {
-    background-color: transparent !important;
-    box-shadow: none !important;
+    background-color: #ffffff !important;
+    border: 1px solid rgba(15, 23, 42, 0.06) !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
 .stTabs [data-baseweb="tab"][aria-selected="true"] p,
 .stTabs [data-baseweb="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p {
     color: var(--sx-primary) !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
 }
 
-/* Espacio limpio tras las pestañas */
 .stTabs [data-baseweb="tab-panel"] {
-    padding-top: 1.15rem !important;
+    padding-top: 1.25rem !important;
 }
 
 /* Grilla responsiva de KPIs */
 .kpi-grid {
     display: grid;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
-    margin: 0.25rem 0 1rem 0;
+    margin: 0.35rem 0 1.2rem 0;
 }
 
-.kpi-grid-5 { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
-.kpi-grid-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
-.kpi-grid-3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.kpi-grid-5 { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.kpi-grid-4 { grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); }
+.kpi-grid-3 { grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); }
 .kpi-grid-1 { grid-template-columns: 1fr; margin: 0; }
 
 @media (min-width: 1360px) {
@@ -360,57 +434,87 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 .kpi-card {
-    background-color: var(--sx-surface);
+    position: relative;
+    background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
     border: 1px solid var(--sx-border);
     border-radius: var(--sx-radius);
-    padding: 15px 16px;
+    padding: 16px 18px 15px 18px;
     box-shadow: var(--sx-shadow-sm);
     min-width: 0;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    overflow: hidden;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
 }
 
+.kpi-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    opacity: 0.9;
+}
+
+.kpi-green::before  { background: linear-gradient(90deg, #10b981, #34d399); }
+.kpi-blue::before   { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+.kpi-amber::before  { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.kpi-teal::before   { background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+.kpi-rose::before   { background: linear-gradient(90deg, #e11d48, #fb7185); }
+.kpi-slate::before  { background: linear-gradient(90deg, #334155, #64748b); }
+
 .kpi-card:hover {
+    transform: translateY(-2px);
     border-color: var(--sx-border-strong);
     box-shadow: var(--sx-shadow-md);
 }
 
-.kpi-label {
+.kpi-top {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: 0.71rem;
-    font-weight: 600;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.kpi-label {
+    font-size: 0.7rem;
+    font-weight: 700;
     color: var(--sx-text-muted) !important;
     text-transform: uppercase;
-    letter-spacing: 0.045em;
-    margin-bottom: 8px;
+    letter-spacing: 0.055em;
     line-height: 1.25;
 }
 
-.kpi-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
+.kpi-icon-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
 }
-.dot-green  { background-color: #10b981; }
-.dot-teal   { background-color: #0d9488; }
-.dot-blue   { background-color: #2563eb; }
-.dot-amber  { background-color: #d97706; }
-.dot-rose   { background-color: #e11d48; }
-.dot-slate  { background-color: #475569; }
 
+.icon-green  { background-color: #ecfdf5; color: #059669; border: 1px solid #d1fae5; }
+.icon-blue   { background-color: #eff6ff; color: #2563eb; border: 1px solid #dbeafe; }
+.icon-amber  { background-color: #fffbeb; color: #d97706; border: 1px solid #fef3c7; }
+.icon-teal   { background-color: #f0fdfa; color: #0d9488; border: 1px solid #ccfbf1; }
+.icon-rose   { background-color: #fff1f2; color: #e11d48; border: 1px solid #ffe4e6; }
+.icon-slate  { background-color: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+
+/* SIN !important para permitir colores dinámicos (verde/rojo en resultado neto) */
 .kpi-value {
-    font-size: clamp(1.1rem, 1.32vw, 1.42rem);
-    font-weight: 700;
-    color: var(--sx-text) !important;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: clamp(1.18rem, 1.42vw, 1.5rem);
+    font-weight: 800;
+    color: var(--sx-text);
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
+    letter-spacing: -0.025em;
+    line-height: 1.18;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -418,14 +522,20 @@ h1, h2, h3, h4, h5, p, span, div {
 
 .kpi-sub {
     font-size: 0.74rem;
-    color: var(--sx-text-muted) !important;
-    margin-top: 6px;
-    font-weight: 400;
+    color: #64748b !important;
+    margin-top: 8px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
+    padding-top: 7px;
+    border-top: 1px dashed #eef2f7;
 }
 
-/* Tablas contables minimalistas */
+.kpi-sub-spacer {
+    height: 4px;
+}
+
+/* Tablas contables refinadas */
 .salexito-table-wrap {
     background: var(--sx-surface);
     border: 1px solid var(--sx-border);
@@ -441,7 +551,7 @@ h1, h2, h3, h4, h5, p, span, div {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    font-size: 0.82rem;
+    font-size: 0.825rem;
     color: var(--sx-text);
 }
 
@@ -449,24 +559,29 @@ h1, h2, h3, h4, h5, p, span, div {
     position: sticky;
     top: 0;
     z-index: 2;
-    background-color: var(--sx-surface-subtle);
-    color: var(--sx-text-muted);
-    padding: 10px 14px;
-    font-weight: 600;
+    background-color: #f4f7fc;
+    color: #475569;
+    padding: 11px 15px;
+    font-weight: 700;
     text-align: left;
-    font-size: 0.7rem;
+    font-size: 0.69rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-bottom: 1px solid var(--sx-border);
+    letter-spacing: 0.06em;
+    border-bottom: 1px solid #dce4f0;
     white-space: nowrap;
 }
 
 .salexito-table tbody td {
-    padding: 10px 14px;
+    padding: 11px 15px;
     border-bottom: 1px solid #f1f5f9;
     font-variant-numeric: tabular-nums;
     color: #1e293b;
     vertical-align: middle;
+    transition: background-color 0.12s ease;
+}
+
+.salexito-table tbody tr:nth-child(even) td {
+    background-color: #fbfcfe;
 }
 
 .salexito-table tbody tr:last-child td {
@@ -474,17 +589,19 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 .salexito-table tbody tr:hover td {
-    background-color: #f8fafc;
+    background-color: #eff6ff;
 }
 
 .salexito-table tfoot td {
     position: sticky;
     bottom: 0;
     z-index: 1;
-    background-color: #f8fafc;
-    border-top: 2px solid var(--sx-border-strong);
-    padding: 11px 14px;
-    font-weight: 700;
+    background-color: #f1f5fb;
+    border-top: 2px solid #cbd5e1;
+    padding: 12px 15px;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-weight: 800;
+    font-size: 0.83rem;
     font-variant-numeric: tabular-nums;
     color: var(--sx-text);
     white-space: nowrap;
@@ -496,26 +613,28 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 .badge-ok {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     background-color: #ecfdf5;
     color: #065f46;
     border: 1px solid #a7f3d0;
     font-weight: 600;
-    padding: 2px 9px;
+    padding: 3px 10px;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     white-space: nowrap;
 }
 
 .badge-pending {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     background-color: #fff1f2;
     color: #9f1239;
     border: 1px solid #fecdd3;
     font-weight: 600;
-    padding: 2px 9px;
+    padding: 3px 10px;
     border-radius: 999px;
-    font-size: 0.72rem;
+    font-size: 0.71rem;
     white-space: nowrap;
 }
 
@@ -525,32 +644,32 @@ h1, h2, h3, h4, h5, p, span, div {
     color: #1d4ed8;
     border: 1px solid #bfdbfe;
     font-weight: 600;
-    padding: 1px 6px;
-    border-radius: 5px;
-    font-size: 0.67rem;
-    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 6px;
+    font-size: 0.66rem;
+    margin-left: 7px;
     vertical-align: middle;
 }
 
 .abono-chip {
     display: inline-block;
-    background-color: #f8fafc;
-    border: 1px solid var(--sx-border);
-    border-radius: 6px;
-    padding: 2px 7px;
+    background-color: #f4f7fc;
+    border: 1px solid #dce4f0;
+    border-radius: 7px;
+    padding: 2px 8px;
     margin: 2px 4px 2px 0;
-    font-size: 0.73rem;
+    font-size: 0.72rem;
     color: #334155;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-/* Tarjeta contenedora para gráficos Plotly y paneles */
+/* Tarjeta contenedora para gráficos Plotly */
 [data-testid="stPlotlyChart"] {
     background-color: var(--sx-surface);
     border: 1px solid var(--sx-border);
     border-radius: var(--sx-radius);
-    padding: 10px 12px 4px 12px;
+    padding: 12px 14px 6px 14px;
     box-shadow: var(--sx-shadow-sm);
 }
 
@@ -564,12 +683,12 @@ h1, h2, h3, h4, h5, p, span, div {
     box-shadow: var(--sx-shadow-sm);
 }
 
-/* Formularios y Expanders como paneles elevados limpios */
+/* Formularios y Expanders como paneles elevados */
 [data-testid="stForm"] {
     background-color: var(--sx-surface) !important;
     border: 1px solid var(--sx-border) !important;
     border-radius: var(--sx-radius) !important;
-    padding: 18px 20px !important;
+    padding: 20px 22px !important;
     box-shadow: var(--sx-shadow-sm) !important;
 }
 
@@ -582,7 +701,7 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 [data-testid="stExpander"] summary {
-    padding: 11px 16px !important;
+    padding: 12px 16px !important;
     font-weight: 600 !important;
     font-size: 0.85rem !important;
     color: var(--sx-text) !important;
@@ -590,7 +709,7 @@ h1, h2, h3, h4, h5, p, span, div {
 }
 
 [data-testid="stExpander"] summary:hover {
-    background-color: var(--sx-surface-subtle) !important;
+    background-color: #f4f7fc !important;
 }
 
 /* Campos de entrada (SIN doble borde) */
@@ -600,8 +719,8 @@ div[data-baseweb="select"] > div,
 div[data-testid="stDateInput"] > div > div {
     background-color: var(--sx-surface) !important;
     border: 1px solid var(--sx-border-strong) !important;
-    border-radius: 8px !important;
-    box-shadow: none !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025) !important;
     transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
@@ -609,7 +728,7 @@ div[data-baseweb="input"]:focus-within,
 div[data-baseweb="base-input"]:focus-within,
 div[data-baseweb="select"] > div:focus-within {
     border-color: var(--sx-primary) !important;
-    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.13) !important;
 }
 
 div[data-baseweb="input"] input,
@@ -636,8 +755,8 @@ div[role="dialog"] {
     background-color: #ffffff !important;
     color: var(--sx-text) !important;
     border: 1px solid var(--sx-border) !important;
-    border-radius: 10px !important;
-    box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.12) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 14px 32px -6px rgba(15, 23, 42, 0.14) !important;
 }
 
 div[data-baseweb="calendar"] * {
@@ -668,36 +787,36 @@ div[data-baseweb="calendar"] [aria-selected="true"] {
 }
 
 label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
-    color: var(--sx-text-secondary) !important;
-    font-weight: 500 !important;
-    font-size: 0.78rem !important;
-    margin-bottom: 3px !important;
+    color: #475569 !important;
+    font-weight: 600 !important;
+    font-size: 0.77rem !important;
+    margin-bottom: 4px !important;
 }
 
-/* Botones corporativos limpios */
+/* Botones con degradado sutil y sombra refinada */
 button[kind="primary"],
 button[data-testid="stBaseButton-primary"],
 [data-testid="stFormSubmitButton"] button,
 [data-testid="stBaseButton-primaryFormSubmit"] {
-    background-color: var(--sx-emerald) !important;
-    background-image: none !important;
+    background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important;
     color: #ffffff !important;
-    border: 1px solid var(--sx-emerald) !important;
-    border-radius: 8px !important;
+    border: 1px solid #059669 !important;
+    border-radius: 10px !important;
     font-weight: 600 !important;
     font-size: 0.83rem !important;
-    padding: 0.48rem 1rem !important;
-    box-shadow: var(--sx-shadow-sm) !important;
+    padding: 0.5rem 1.05rem !important;
+    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24) !important;
     white-space: nowrap !important;
-    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease !important;
 }
 
 button[kind="primary"]:hover,
 button[data-testid="stBaseButton-primary"]:hover,
 [data-testid="stFormSubmitButton"] button:hover,
 [data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    background-color: var(--sx-emerald-hover) !important;
-    border-color: var(--sx-emerald-hover) !important;
+    filter: brightness(1.03);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3) !important;
 }
 
 button[kind="primary"] *,
@@ -708,40 +827,43 @@ button[data-testid="stBaseButton-primary"] *,
 
 div.stButton > button[kind="secondary"],
 button[data-testid="stBaseButton-secondary"] {
-    background-color: var(--sx-surface) !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
     color: var(--sx-text) !important;
     border: 1px solid var(--sx-border-strong) !important;
-    border-radius: 8px !important;
-    font-weight: 500 !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
     font-size: 0.82rem !important;
-    padding: 0.45rem 0.9rem !important;
-    box-shadow: var(--sx-shadow-sm) !important;
+    padding: 0.46rem 0.95rem !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
     white-space: nowrap !important;
-    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    transition: all 0.15s ease !important;
 }
 
 div.stButton > button[kind="secondary"]:hover,
 button[data-testid="stBaseButton-secondary"]:hover {
-    background-color: var(--sx-surface-subtle) !important;
+    background: #ffffff !important;
     border-color: #94a3b8 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08) !important;
 }
 
 [data-testid="stDownloadButton"] button {
-    background-color: var(--sx-primary) !important;
-    background-image: none !important;
+    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
     color: #ffffff !important;
-    border: 1px solid var(--sx-primary) !important;
-    border-radius: 8px !important;
+    border: 1px solid #2563eb !important;
+    border-radius: 10px !important;
     font-weight: 600 !important;
     font-size: 0.82rem !important;
-    padding: 0.48rem 1rem !important;
+    padding: 0.5rem 1.05rem !important;
     white-space: nowrap !important;
-    box-shadow: var(--sx-shadow-sm) !important;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease !important;
 }
 
 [data-testid="stDownloadButton"] button:hover {
-    background-color: var(--sx-primary-hover) !important;
-    border-color: var(--sx-primary-hover) !important;
+    filter: brightness(1.04);
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(37, 99, 235, 0.32) !important;
 }
 
 [data-testid="stDownloadButton"] button * {
@@ -750,15 +872,16 @@ button[data-testid="stBaseButton-secondary"]:hover {
 
 /* Dropzone de archivos minimalista */
 [data-testid="stFileUploaderDropzone"] {
-    background-color: var(--sx-surface) !important;
-    border: 1px dashed #94a3b8 !important;
-    border-radius: 10px !important;
-    padding: 14px !important;
+    background-color: #f8fbff !important;
+    border: 1.5px dashed #93c5fd !important;
+    border-radius: 12px !important;
+    padding: 16px !important;
+    transition: all 0.15s ease !important;
 }
 
 [data-testid="stFileUploaderDropzone"]:hover {
     border-color: var(--sx-primary) !important;
-    background-color: #f8fafc !important;
+    background-color: #eff6ff !important;
 }
 
 [data-testid="stFileUploaderDropzone"] * {
@@ -769,15 +892,16 @@ button[data-testid="stBaseButton-secondary"]:hover {
 /* Separadores discretos */
 hr {
     border: none !important;
-    border-top: 1px solid var(--sx-border) !important;
-    margin: 1.4rem 0 !important;
+    border-top: 1px solid #e2e8f0 !important;
+    margin: 1.5rem 0 !important;
 }
 
 /* Alertas limpias */
 [data-testid="stAlert"] {
-    border-radius: 10px !important;
+    border-radius: 12px !important;
     border: 1px solid var(--sx-border) !important;
     font-size: 0.83rem !important;
+    box-shadow: var(--sx-shadow-sm) !important;
 }
 
 /* Scrollbar sutil */
@@ -809,7 +933,7 @@ hr {
     }
     .block-container,
     [data-testid="stMainBlockContainer"] {
-        padding: 2.2rem 1rem 2rem 1rem !important;
+        padding: 2rem 1rem 2rem 1rem !important;
     }
 }
 </style>
@@ -1574,7 +1698,7 @@ def parse_daily_excel(uploaded_file):
 # -----------------------------------------------------------------------------
 # CABECERA PRINCIPAL PAPELERÍA SALEXITO
 # -----------------------------------------------------------------------------
-col_hdr1, col_hdr2 = st.columns([5.5, 1.1])
+col_hdr1, col_hdr2 = st.columns([5.6, 1.15])
 with col_hdr1:
     logo_html = get_logo_html()
     header_html = (
@@ -1582,8 +1706,8 @@ with col_hdr1:
         f'<div class="sx-brand">'
         f'{logo_html}'
         f'<div class="sx-brand-text">'
-        f'<h1 class="sx-title">Papelería Salexito</h1>'
-        f'<p class="sx-subtitle">Contabilidad, caja, gastos y obligaciones • Pereira</p>'
+        f'<div class="sx-title">Papelería Salexito</div>'
+        f'<div class="sx-subtitle">Contabilidad, caja, gastos y obligaciones • Pereira</div>'
         f'</div>'
         f'</div>'
         f'<span class="sx-status-pill"><span class="sx-status-dot"></span>{esc(db_type.upper())} · Sincronizado</span>'
@@ -1592,7 +1716,7 @@ with col_hdr1:
     st.markdown(header_html, unsafe_allow_html=True)
 
 with col_hdr2:
-    if st.button("Actualizar datos", use_container_width=True, help="Refresca los datos sincronizados desde Gmail/Supabase"):
+    if st.button("↻ Actualizar datos", use_container_width=True, help="Refresca los datos sincronizados desde Gmail/Supabase"):
         st.cache_data.clear()
         st.rerun()
 
@@ -1653,14 +1777,14 @@ with tabs[0]:
             )
 
         render_kpi_grid([
-            {"label": "Efectivo", "value": format_cop(tot_efectivo), "accent": "green"},
-            {"label": "Nequi", "value": format_cop(tot_nequi), "accent": "blue"},
-            {"label": "Daviplata / Banco", "value": format_cop(tot_davi + tot_banco), "accent": "amber"},
+            {"label": "Efectivo", "value": format_cop(tot_efectivo), "accent": "green", "sub": "Caja física del mes"},
+            {"label": "Nequi", "value": format_cop(tot_nequi), "accent": "blue", "sub": "Transferencias Nequi"},
+            {"label": "Daviplata / Banco", "value": format_cop(tot_davi + tot_banco), "accent": "amber", "sub": "Otros canales digitales"},
             {"label": "Ingresos del mes", "value": format_cop(tot_caja), "accent": "slate", "sub": f"{len(df_c_mes)} cierre(s) registrados"},
             {
                 "label": "Resultado neto",
                 "value": format_cop(liquidez_neta),
-                "accent": "green" if liquidez_neta >= 0 else "rose",
+                "accent": "teal" if liquidez_neta >= 0 else "rose",
                 "value_color": "#059669" if liquidez_neta >= 0 else "#be123c",
                 "sub": f"Gastos: {format_cop(tot_gastos_grandes)}"
             }
@@ -1675,11 +1799,11 @@ with tabs[0]:
                 dav_ban = float(r['daviplata']) + float(r['banco'])
                 rows_daily.append(
                     f'<tr>'
-                    f'<td style="font-weight:500; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                    f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["fecha"])}</td>'
                     f'<td class="num-right">{format_cop(r["efectivo"])}</td>'
                     f'<td class="num-right">{format_cop(r["nequi"])}</td>'
                     f'<td class="num-right">{format_cop(dav_ban)}</td>'
-                    f'<td class="num-right" style="font-weight:600; color:#0f172a;">{format_cop(r["total"])}</td>'
+                    f'<td class="num-right" style="font-weight:700; color:#0f172a;">{format_cop(r["total"])}</td>'
                     f'</tr>'
                 )
             html_daily = (
@@ -1697,7 +1821,7 @@ with tabs[0]:
                 f'<td class="num-right">{format_cop(tot_efectivo)}</td>'
                 f'<td class="num-right">{format_cop(tot_nequi)}</td>'
                 f'<td class="num-right">{format_cop(tot_davi + tot_banco)}</td>'
-                f'<td class="num-right" style="color:#1d4ed8;">{format_cop(tot_caja)}</td>'
+                f'<td class="num-right" style="color:#2563eb;">{format_cop(tot_caja)}</td>'
                 '</tr></tfoot></table></div>'
             )
             st.markdown(html_daily, unsafe_allow_html=True)
@@ -1712,9 +1836,9 @@ with tabs[0]:
                     comp_badge = '<span class="badge-file">Adjunto</span>' if r['tiene_comprobante'] == 1 else ""
                     rows_gastos.append(
                         f'<tr>'
-                        f'<td style="font-weight:500; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                        f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["fecha"])}</td>'
                         f'<td>{esc(r["concepto"])}{comp_badge}</td>'
-                        f'<td class="num-right" style="font-weight:600; color:#be123c;">{format_cop(abs(r["monto"]))}</td>'
+                        f'<td class="num-right" style="font-weight:700; color:#e11d48;">{format_cop(abs(r["monto"]))}</td>'
                         f'</tr>'
                     )
                 html_gastos = (
@@ -1727,7 +1851,7 @@ with tabs[0]:
                     '<tbody>' + "".join(rows_gastos) + '</tbody>'
                     '<tfoot><tr>'
                     '<td colspan="2">TOTAL GASTOS MES</td>'
-                    f'<td class="num-right" style="color:#be123c;">{format_cop(tot_gastos_grandes)}</td>'
+                    f'<td class="num-right" style="color:#e11d48;">{format_cop(tot_gastos_grandes)}</td>'
                     '</tr></tfoot></table></div>'
                 )
                 st.markdown(html_gastos, unsafe_allow_html=True)
@@ -1883,15 +2007,15 @@ with tabs[2]:
             for _, rm in df_m_corte.iterrows():
                 flujo_v = float(rm['Flujo_Mes'])
                 es_pos = flujo_v > 0
-                c_flujo = "#059669" if es_pos else "#be123c"
+                c_flujo = "#059669" if es_pos else "#e11d48"
                 estado_html = '<span class="badge-ok">Positivo</span>' if es_pos else '<span class="badge-pending">Negativo</span>'
                 rows_mini.append(
                     f'<tr>'
                     f'<td style="font-weight:600;">{esc(rm["mes_año"])}</td>'
                     f'<td class="num-right">{format_cop(rm["Ingresos"])}</td>'
                     f'<td class="num-right">{format_cop(rm["Gastos"])}</td>'
-                    f'<td class="num-right" style="font-weight:600; color:{c_flujo};">{format_cop(flujo_v)}</td>'
-                    f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
+                    f'<td class="num-right" style="font-weight:700; color:{c_flujo};">{format_cop(flujo_v)}</td>'
+                    f'<td class="num-right" style="font-weight:700; color:#0d9488;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
                     f'<td style="text-align:center;">{estado_html}</td>'
                     f'</tr>'
                 )
@@ -2195,13 +2319,14 @@ with tabs[3]:
 
     st.divider()
     render_kpi_grid([
-        {"label": "Total presupuestado", "value": format_cop(tot_pres_inicial), "accent": "blue"},
-        {"label": "Total ejecutado", "value": format_cop(tot_pres_final), "accent": "green"},
+        {"label": "Total presupuestado", "value": format_cop(tot_pres_inicial), "accent": "blue", "sub": "Monto planeado"},
+        {"label": "Total ejecutado", "value": format_cop(tot_pres_final), "accent": "green", "sub": "Monto real"},
         {
             "label": "Variación",
             "value": format_cop(tot_pres_diff),
             "accent": "amber" if tot_pres_diff != 0 else "slate",
-            "value_color": "#be123c" if tot_pres_diff > 0 else "#059669"
+            "value_color": "#be123c" if tot_pres_diff > 0 else "#059669",
+            "sub": "Diferencia vs. presupuesto"
         }
     ], cols_class="kpi-grid-3")
 
@@ -2258,17 +2383,17 @@ with tabs[4]:
         st.markdown('<div class="sx-card-heading" style="margin-top:0.5rem;">Histórico mensual: resultado vs. acumulado</div>', unsafe_allow_html=True)
         rows_flujo = []
         for _, r in df_flujo.iterrows():
-            c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#be123c"
-            c_a = "#1d4ed8" if r['Ahorro_Acumulado_Global'] >= 0 else "#be123c"
+            c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#e11d48"
+            c_a = "#2563eb" if r['Ahorro_Acumulado_Global'] >= 0 else "#e11d48"
             signo = "+" if r['Flujo_Mes'] > 0 else ""
             rows_flujo.append(
                 f'<tr>'
                 f'<td style="font-weight:600;">{esc(r["mes_año"])}</td>'
                 f'<td class="num-right">{format_cop(r["Ingresos"])}</td>'
                 f'<td class="num-right">{format_cop(r["Gastos"])}</td>'
-                f'<td class="num-right" style="font-weight:600; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
-                f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
-                f'<td class="num-right" style="font-weight:700; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
+                f'<td class="num-right" style="font-weight:700; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
+                f'<td class="num-right" style="font-weight:700; color:#0d9488;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
+                f'<td class="num-right" style="font-weight:800; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
                 f'</tr>'
             )
 
@@ -2293,7 +2418,7 @@ with tabs[4]:
             fig_evo = go.Figure()
             fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#10b981'))
             fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#cbd5e1'))
-            fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. positivos', mode='lines+markers', line=dict(color='#1d4ed8', width=2.5)))
+            fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. positivos', mode='lines+markers', line=dict(color='#2563eb', width=2.5)))
             fig_evo.update_layout(barmode='group')
             apply_chart_theme(fig_evo, height=340, legend_top=True)
             st.plotly_chart(fig_evo, use_container_width=True)
@@ -2302,7 +2427,7 @@ with tabs[4]:
             st.markdown('<div class="sx-card-heading">Gastos por categoría</div>', unsafe_allow_html=True)
             if not df_gastos_m.empty:
                 df_cat_sum = df_gastos_m.assign(monto_abs=df_gastos_m['monto'].abs()).groupby('categoria')['monto_abs'].sum().reset_index()
-                palette_corp = ['#0f172a', '#1d4ed8', '#0d9488', '#10b981', '#64748b', '#94a3b8']
+                palette_corp = ['#0f172a', '#2563eb', '#0d9488', '#10b981', '#64748b', '#94a3b8']
                 fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.58, color_discrete_sequence=palette_corp)
                 fig_pie.update_traces(textposition='inside', textinfo='percent', textfont=dict(color='#ffffff', size=11))
                 apply_chart_theme(fig_pie, height=340, legend_top=False)
@@ -2326,7 +2451,7 @@ with tabs[4]:
                 df_c_graf, x="fecha", y="total", text_auto='.2s',
                 title=f"Facturación diaria ({mes_sel_graf}) · Promedio: {format_cop(prom_dia)}",
                 labels={"fecha": "Día", "total": "Facturación ($)"},
-                color_discrete_sequence=['#1d4ed8']
+                color_discrete_sequence=['#2563eb']
             )
             if prom_dia > 0:
                 fig_bar.add_hline(y=prom_dia, line_dash="dash", line_color="#059669", annotation_text="Promedio")
@@ -2348,7 +2473,7 @@ with tabs[4]:
                 x="concepto",
                 y=["monto_abonado", "Pendiente"],
                 labels={"value": "Monto ($)", "concepto": "Acreedor / Concepto", "variable": "Estado"},
-                color_discrete_map={"monto_abonado": "#10b981", "Pendiente": "#be123c"}
+                color_discrete_map={"monto_abonado": "#10b981", "Pendiente": "#e11d48"}
             )
             apply_chart_theme(fig_deudas, height=320, legend_top=True)
             st.plotly_chart(fig_deudas, use_container_width=True)
@@ -2585,7 +2710,7 @@ with tabs[6]:
             render_kpi_grid([
                 {"label": "Total filtrado", "value": format_cop(tot_f_global), "accent": "blue", "sub": f"{len(df_filtrado)} obligación(es)"},
                 {"label": "Total abonado", "value": format_cop(tot_f_abonado), "accent": "green", "sub": f"Avance: {pct_pagado:.1f}%"},
-                {"label": "Saldo pendiente", "value": format_cop(tot_f_pendiente), "accent": "rose", "value_color": "#be123c", "sub": "Por pagar según filtro"},
+                {"label": "Saldo pendiente", "value": format_cop(tot_f_pendiente), "accent": "rose", "value_color": "#e11d48", "sub": "Por pagar según filtro"},
                 {"label": "Progreso de pago", "value": f"{pct_pagado:.1f}%", "accent": "slate", "sub": f"{filtro_mes_d} · {filtro_estado_d}"}
             ], cols_class="kpi-grid-4")
 
@@ -2608,11 +2733,11 @@ with tabs[6]:
 
                 rows_deudas.append(
                     f'<tr>'
-                    f'<td style="font-weight:500; white-space:nowrap;">{esc(r["mes_origen"])}</td>'
+                    f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["mes_origen"])}</td>'
                     f'<td style="font-weight:600;">{esc(r["concepto"])}</td>'
                     f'<td class="num-right">{format_cop(tot)}</td>'
-                    f'<td class="num-right" style="color:#059669; font-weight:500;">{format_cop(abo)}</td>'
-                    f'<td class="num-right" style="font-weight:700; color:#be123c;">{format_cop(pen)}</td>'
+                    f'<td class="num-right" style="color:#059669; font-weight:600;">{format_cop(abo)}</td>'
+                    f'<td class="num-right" style="font-weight:700; color:#e11d48;">{format_cop(pen)}</td>'
                     f'<td>{hist_badges}</td>'
                     f'<td style="text-align:center;">{estado_badge}</td>'
                     f'</tr>'
@@ -2634,7 +2759,7 @@ with tabs[6]:
                 '<td colspan="2">TOTALES DE LA SELECCIÓN</td>'
                 f'<td class="num-right">{format_cop(tot_f_global)}</td>'
                 f'<td class="num-right" style="color:#059669;">{format_cop(tot_f_abonado)}</td>'
-                f'<td class="num-right" style="color:#be123c;">{format_cop(tot_f_pendiente)}</td>'
+                f'<td class="num-right" style="color:#e11d48;">{format_cop(tot_f_pendiente)}</td>'
                 '<td colspan="2"></td>'
                 '</tr></tfoot></table></div>'
             )
