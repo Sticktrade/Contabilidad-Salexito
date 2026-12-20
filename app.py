@@ -232,23 +232,23 @@ h1, h2, h3, h4, h5 {
 }
 
 [data-testid="stSidebar"] > div:first-child {
-    padding-top: 1.1rem !important;
-    padding-left: 0.9rem !important;
-    padding-right: 0.9rem !important;
+    padding-top: 0.75rem !important;
+    padding-left: 0.85rem !important;
+    padding-right: 0.85rem !important;
 }
 
 .sx-sb-brand {
     display: flex;
     align-items: center;
-    gap: 11px;
-    padding: 6px 6px 14px 6px;
-    margin-bottom: 10px;
+    gap: 12px;
+    padding: 2px 4px 10px 4px;
+    margin-bottom: 6px;
     border-bottom: 1px solid var(--sx-border);
 }
 
 .sx-sb-name {
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 0.98rem;
+    font-size: 1rem;
     font-weight: 800;
     color: var(--sx-ink);
     line-height: 1.15;
@@ -257,7 +257,7 @@ h1, h2, h3, h4, h5 {
 
 .sx-sb-tag {
     display: inline-block;
-    margin-top: 3px;
+    margin-top: 4px;
     background: var(--sx-yellow-soft);
     color: #926000;
     border: 1px solid #f6df8c;
@@ -275,21 +275,37 @@ h1, h2, h3, h4, h5 {
     color: #8c8d99;
     text-transform: uppercase;
     letter-spacing: 0.08em;
-    padding: 12px 10px 5px 10px;
+    padding: 10px 10px 4px 10px;
     margin: 0;
 }
 
-/* Botones de navegación dentro del Sidebar */
+/* Compactar espacio entre botones del sidebar y alinearlos a la izquierda */
+[data-testid="stSidebar"] [data-testid="stElementContainer"] {
+    margin-bottom: -4px !important;
+}
+
 [data-testid="stSidebar"] div.stButton > button {
     width: 100% !important;
+    display: flex !important;
     justify-content: flex-start !important;
+    align-items: center !important;
     text-align: left !important;
     border-radius: 10px !important;
-    padding: 0.52rem 0.85rem !important;
+    padding: 0.48rem 0.85rem !important;
     font-size: 0.84rem !important;
     margin-bottom: 2px !important;
     box-shadow: none !important;
     transition: all 0.15s ease !important;
+}
+
+[data-testid="stSidebar"] div.stButton > button > div,
+[data-testid="stSidebar"] div.stButton > button p {
+    width: 100% !important;
+    text-align: left !important;
+    justify-content: flex-start !important;
+    display: flex !important;
+    align-items: center !important;
+    margin: 0 !important;
 }
 
 [data-testid="stSidebar"] div.stButton > button[kind="secondary"],
@@ -323,13 +339,13 @@ h1, h2, h3, h4, h5 {
     background: var(--sx-surface-subtle);
     border: 1px solid var(--sx-border);
     border-radius: 12px;
-    padding: 11px 12px;
-    margin-top: 14px;
-    margin-bottom: 8px;
+    padding: 10px 12px;
+    margin-top: 16px;
+    margin-bottom: 10px;
 }
 
 .sx-sb-footer-title {
-    font-size: 0.68rem;
+    font-size: 0.67rem;
     font-weight: 700;
     color: var(--sx-text-muted);
     text-transform: uppercase;
@@ -345,7 +361,7 @@ h1, h2, h3, h4, h5 {
     border: 1px solid var(--sx-border);
     border-radius: var(--sx-radius);
     padding: 14px 20px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
     box-shadow: var(--sx-shadow-sm);
     display: flex;
     align-items: center;
@@ -393,8 +409,8 @@ h1, h2, h3, h4, h5 {
 }
 
 .sx-logo-frame {
-    height: 44px;
-    width: 44px;
+    height: 48px;
+    width: 48px;
     border-radius: 12px;
     background: #ffffff;
     border: 2px solid var(--sx-yellow);
@@ -407,21 +423,22 @@ h1, h2, h3, h4, h5 {
 }
 
 .sx-logo-frame.sx-logo-sm {
-    height: 38px;
-    width: 38px;
-    border-radius: 10px;
+    height: 56px;
+    width: 56px;
+    border-radius: 12px;
+    padding: 2px;
 }
 
 .sx-logo-frame img {
     width: 100%;
     height: 100%;
     object-fit: contain;
-    border-radius: 8px;
+    border-radius: 9px;
 }
 
 .sx-logo-monogram {
-    width: 42px;
-    height: 42px;
+    width: 52px;
+    height: 52px;
     border-radius: 12px;
     background: var(--sx-coral);
     color: #ffffff;
@@ -429,7 +446,7 @@ h1, h2, h3, h4, h5 {
     align-items: center;
     justify-content: center;
     font-family: 'Plus Jakarta Sans', sans-serif;
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 800;
     flex-shrink: 0;
 }
@@ -478,7 +495,8 @@ h1, h2, h3, h4, h5 {
     border: 1px solid var(--sx-border) !important;
     border-radius: var(--sx-radius) !important;
     box-shadow: var(--sx-shadow-sm) !important;
-    padding: 16px 18px !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
 }
 
 .sx-card-hdr {
@@ -486,8 +504,8 @@ h1, h2, h3, h4, h5 {
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    padding-bottom: 11px;
-    margin-bottom: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
     border-bottom: 1px solid #f1ede4;
 }
 
@@ -527,7 +545,7 @@ h1, h2, h3, h4, h5 {
     display: grid;
     gap: 14px;
     width: 100%;
-    margin: 0.2rem 0 1.15rem 0;
+    margin: 0.2rem 0 1.1rem 0;
 }
 
 .kpi-grid-5 { grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); }
@@ -546,7 +564,7 @@ h1, h2, h3, h4, h5 {
     background: var(--sx-surface);
     border: 1px solid var(--sx-border);
     border-radius: var(--sx-radius);
-    padding: 16px 18px 14px 18px;
+    padding: 15px 17px 14px 17px;
     box-shadow: var(--sx-shadow-sm);
     min-width: 0;
     overflow: hidden;
@@ -647,12 +665,14 @@ h1, h2, h3, h4, h5 {
 /* ------------------------------------------------------------------------- */
 .salexito-table-wrap {
     background: var(--sx-surface);
-    border: 1px solid var(--sx-border);
-    border-radius: 12px;
+    border: 1px solid #f0ece3;
+    border-radius: 10px;
     overflow-x: auto;
     overflow-y: auto;
-    max-height: 520px;
+    max-height: 450px;
     width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 4px;
 }
 
 .salexito-table {
@@ -875,8 +895,8 @@ label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
 }
 
 /* Botones principales en área de contenido (Coral Salexito) */
-[data-testid="stMain"] button[kind="primary"],
-[data-testid="stMain"] button[data-testid="stBaseButton-primary"],
+[data-testid="stMain"] div.stButton > button[kind="primary"],
+[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-primary"],
 [data-testid="stFormSubmitButton"] button,
 [data-testid="stBaseButton-primaryFormSubmit"] {
     background-color: var(--sx-coral) !important;
@@ -891,8 +911,8 @@ label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
     transition: background-color 0.15s ease, transform 0.12s ease !important;
 }
 
-[data-testid="stMain"] button[kind="primary"]:hover,
-[data-testid="stMain"] button[data-testid="stBaseButton-primary"]:hover,
+[data-testid="stMain"] div.stButton > button[kind="primary"]:hover,
+[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-primary"]:hover,
 [data-testid="stFormSubmitButton"] button:hover,
 [data-testid="stBaseButton-primaryFormSubmit"]:hover {
     background-color: var(--sx-coral-dark) !important;
@@ -900,15 +920,15 @@ label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
     transform: translateY(-1px);
 }
 
-[data-testid="stMain"] button[kind="primary"] *,
-[data-testid="stMain"] button[data-testid="stBaseButton-primary"] *,
+[data-testid="stMain"] div.stButton > button[kind="primary"] *,
+[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-primary"] *,
 [data-testid="stFormSubmitButton"] button * {
     color: #ffffff !important;
 }
 
-/* Botones secundarios */
+/* Botones secundarios (solo div.stButton, nunca stDownloadButton) */
 [data-testid="stMain"] div.stButton > button[kind="secondary"],
-[data-testid="stMain"] button[data-testid="stBaseButton-secondary"] {
+[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-secondary"] {
     background-color: #ffffff !important;
     color: var(--sx-ink) !important;
     border: 1px solid var(--sx-border-strong) !important;
@@ -920,31 +940,36 @@ label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
 }
 
 [data-testid="stMain"] div.stButton > button[kind="secondary"]:hover,
-[data-testid="stMain"] button[data-testid="stBaseButton-secondary"]:hover {
+[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-secondary"]:hover {
     background-color: #faf8f4 !important;
     border-color: var(--sx-ink) !important;
 }
 
-/* Botones de descarga (Exportar PDF en Tinta Oscura Salexito) */
-[data-testid="stDownloadButton"] button {
+/* Botones de descarga (Exportar PDF en Tinta Oscura Salexito con texto blanco visible) */
+[data-testid="stDownloadButton"] button,
+[data-testid="stDownloadButton"] button[data-testid="stBaseButton-secondary"],
+[data-testid="stMain"] [data-testid="stDownloadButton"] button {
     background-color: var(--sx-ink) !important;
     color: #ffffff !important;
     border: 1px solid var(--sx-ink) !important;
     border-radius: var(--sx-radius-sm) !important;
     font-weight: 700 !important;
-    font-size: 0.81rem !important;
+    font-size: 0.82rem !important;
     padding: 0.5rem 1.05rem !important;
     white-space: nowrap !important;
     box-shadow: 0 2px 6px rgba(30, 30, 36, 0.16) !important;
     transition: background-color 0.15s ease, transform 0.12s ease !important;
 }
 
-[data-testid="stDownloadButton"] button:hover {
+[data-testid="stDownloadButton"] button:hover,
+[data-testid="stMain"] [data-testid="stDownloadButton"] button:hover {
     background-color: #31323b !important;
+    border-color: #31323b !important;
     transform: translateY(-1px);
 }
 
-[data-testid="stDownloadButton"] button * {
+[data-testid="stDownloadButton"] button *,
+[data-testid="stMain"] [data-testid="stDownloadButton"] button * {
     color: #ffffff !important;
 }
 
