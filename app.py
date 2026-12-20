@@ -63,26 +63,24 @@ def get_logo_html():
                 )
             except Exception:
                 pass
-    return (
-        '<div class="sx-logo-monogram">PS</div>'
-    )
+    return '<div class="sx-logo-monogram">PS</div>'
 
 
 def get_kpi_icon_svg(accent):
     """Iconos SVG minimalistas para enriquecer visualmente las tarjetas KPI."""
     icons = {
-        "green": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
-        "blue": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
-        "amber": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>',
-        "teal": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
-        "rose": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>',
-        "slate": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
+        "green": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+        "blue": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+        "amber": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/></svg>',
+        "teal": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>',
+        "rose": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>',
+        "slate": '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>',
     }
     return icons.get(accent, icons["slate"])
 
 
 def render_kpi_grid(cards, cols_class="kpi-grid-5"):
-    """Renderiza tarjetas KPI con acabados pulidos, borde de acento e icono SVG."""
+    """Renderiza tarjetas KPI minimalistas con tinte suave, borde de acento e icono SVG."""
     parts = [f'<div class="kpi-grid {cols_class}">']
     for c in cards:
         accent = c.get("accent", "slate")
@@ -107,44 +105,45 @@ def render_kpi_grid(cards, cols_class="kpi-grid-5"):
 
 
 def apply_chart_theme(fig, height=340, legend_top=True):
-    """Aplica estilo visual unificado minimalista y pulido a gráficos Plotly."""
+    """Aplica estilo visual unificado minimalista y colorido a gráficos Plotly."""
     layout_kwargs = dict(
         height=height,
-        plot_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(248, 250, 255, 0.65)",
         paper_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, -apple-system, BlinkMacSystemFont, sans-serif", color="#334155", size=12),
         margin=dict(l=8, r=8, t=36 if legend_top else 24, b=12),
-        xaxis=dict(showgrid=False, linecolor="#e2e8f0", tickfont=dict(color="#64748b", size=11)),
-        yaxis=dict(showgrid=True, gridcolor="#f1f5f9", zerolinecolor="#cbd5e1", tickfont=dict(color="#64748b", size=11)),
+        xaxis=dict(showgrid=False, linecolor="#cbd5e1", tickfont=dict(color="#475569", size=11)),
+        yaxis=dict(showgrid=True, gridcolor="#e2e8f0", zerolinecolor="#94a3b8", tickfont=dict(color="#475569", size=11)),
         hoverlabel=dict(bgcolor="#0f172a", bordercolor="#0f172a", font=dict(color="#ffffff", size=12))
     )
     if legend_top:
         layout_kwargs["legend"] = dict(
             orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
-            font=dict(size=11.5, color="#475569"), bgcolor="rgba(0,0,0,0)"
+            font=dict(size=11.5, color="#334155"), bgcolor="rgba(0,0,0,0)"
         )
     fig.update_layout(**layout_kwargs)
     return fig
 
 
 # -----------------------------------------------------------------------------
-# SISTEMA DE DISEÑO GLOBAL (MINIMALISTA, PULIDO Y CON PERSONALIDAD FINTECH)
+# SISTEMA DE DISEÑO GLOBAL (MINIMALISTA, CON COLOR Y PROFUNDIDAD)
 # -----------------------------------------------------------------------------
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root {
-    --sx-bg: #f3f6fb;
-    --sx-bg-accent: radial-gradient(circle at 12% 0%, rgba(37, 99, 235, 0.055), transparent 42%),
-                    radial-gradient(circle at 90% 4%, rgba(16, 185, 129, 0.05), transparent 36%);
+    --sx-bg: #edf2f8;
+    --sx-bg-accent: radial-gradient(circle at 8% 0%, rgba(37, 99, 235, 0.11), transparent 38%),
+                    radial-gradient(circle at 92% 6%, rgba(16, 185, 129, 0.10), transparent 34%),
+                    radial-gradient(circle at 50% 100%, rgba(217, 119, 6, 0.05), transparent 45%);
     --sx-surface: #ffffff;
-    --sx-surface-subtle: #f8fafd;
-    --sx-border: #e4eaf3;
-    --sx-border-strong: #cdd7e5;
+    --sx-surface-subtle: #f4f7fc;
+    --sx-border: #d8e2f0;
+    --sx-border-strong: #bfcce0;
     --sx-text: #0f172a;
-    --sx-text-secondary: #475569;
-    --sx-text-muted: #64748b;
+    --sx-text-secondary: #334155;
+    --sx-text-muted: #5b6b82;
     --sx-primary: #2563eb;
     --sx-primary-hover: #1d4ed8;
     --sx-emerald: #059669;
@@ -154,8 +153,8 @@ st.markdown("""
     --sx-teal: #0d9488;
     --sx-slate: #334155;
     --sx-radius: 14px;
-    --sx-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.025);
-    --sx-shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.04);
+    --sx-shadow-sm: 0 2px 6px rgba(15, 23, 42, 0.05), 0 6px 16px rgba(37, 99, 235, 0.035);
+    --sx-shadow-md: 0 8px 22px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(37, 99, 235, 0.05);
     color-scheme: light !important;
 }
 
@@ -178,7 +177,6 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .
     height: 2.1rem !important;
 }
 
-/* Ajuste fluido para laptops, 1080p, 1440p, 4K y ultrawide */
 .block-container,
 [data-testid="stMainBlockContainer"],
 [data-testid="stAppViewBlockContainer"],
@@ -190,7 +188,6 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stMain"], .main, .
     box-sizing: border-box !important;
 }
 
-/* Tipografía base */
 h1, h2, h3, h4, h5 {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
 }
@@ -202,7 +199,7 @@ p, span, div {
 .sx-section-title {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-size: 1.08rem;
-    font-weight: 700;
+    font-weight: 800;
     color: var(--sx-text);
     letter-spacing: -0.02em;
     margin: 0.2rem 0 0.12rem 0;
@@ -214,33 +211,57 @@ p, span, div {
     margin: 0 0 0.95rem 0;
 }
 
+/* Encabezado de sección / tabla con pastilla de color */
 .sx-card-heading {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: 700;
-    color: var(--sx-text);
-    margin: 0.1rem 0 0.7rem 0;
+    color: #0f172a;
+    margin: 0.2rem 0 0.65rem 0;
+    padding: 7px 13px;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #e0edff 0%, #f1f6ff 100%);
+    border: 1px solid #c7dafa;
+    border-left: 4px solid #2563eb;
     display: flex;
     align-items: center;
     gap: 8px;
     letter-spacing: -0.01em;
 }
 
-.sx-card-heading::before {
-    content: "";
-    display: inline-block;
-    width: 4px;
-    height: 15px;
-    border-radius: 99px;
-    background: linear-gradient(180deg, #2563eb 0%, #10b981 100%);
-    flex-shrink: 0;
+.sx-card-heading.heading-rose {
+    background: linear-gradient(90deg, #ffe4e8 0%, #fff4f6 100%);
+    border-color: #fecdd3;
+    border-left-color: #e11d48;
+    color: #881337;
 }
 
-/* Barra superior unificada con acabado premium */
+.sx-card-heading.heading-teal {
+    background: linear-gradient(90deg, #ccfbf1 0%, #f0fdfa 100%);
+    border-color: #99f6e4;
+    border-left-color: #0d9488;
+    color: #115e59;
+}
+
+.sx-card-heading.heading-green {
+    background: linear-gradient(90deg, #d1fae5 0%, #ecfdf5 100%);
+    border-color: #a7f3d0;
+    border-left-color: #059669;
+    color: #065f46;
+}
+
+.sx-card-heading.heading-amber {
+    background: linear-gradient(90deg, #fef3c7 0%, #fffbeb 100%);
+    border-color: #fde68a;
+    border-left-color: #d97706;
+    color: #92400e;
+}
+
+/* Barra superior unificada con tinte sutil */
 [data-testid="stHorizontalBlock"]:has(.sx-topbar) {
-    background: linear-gradient(135deg, #ffffff 0%, #f9fbff 100%);
-    border: 1px solid var(--sx-border);
-    border-top: 3px solid var(--sx-primary);
+    background: linear-gradient(125deg, #ffffff 0%, #eef5ff 55%, #ecfdf5 100%);
+    border: 1px solid #cbd9ee;
+    border-top: 4px solid #2563eb;
     border-radius: 16px;
     padding: 14px 20px;
     margin-bottom: 18px;
@@ -270,9 +291,9 @@ p, span, div {
     width: 48px;
     border-radius: 13px;
     background: #ffffff;
-    border: 1px solid var(--sx-border);
+    border: 1px solid #cbd9ee;
     padding: 3px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.12);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -291,7 +312,7 @@ p, span, div {
     width: 46px;
     height: 46px;
     border-radius: 13px;
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    background: linear-gradient(135deg, #1d4ed8 0%, #059669 100%);
     color: #ffffff;
     display: flex;
     align-items: center;
@@ -301,7 +322,7 @@ p, span, div {
     font-weight: 800;
     letter-spacing: 0.04em;
     flex-shrink: 0;
-    box-shadow: 0 4px 12px rgba(30, 58, 138, 0.25);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
 }
 
 .sx-brand-text {
@@ -312,7 +333,7 @@ p, span, div {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif !important;
     font-size: clamp(1.18rem, 1.45vw, 1.45rem) !important;
     font-weight: 800 !important;
-    color: var(--sx-text) !important;
+    color: #0f172a !important;
     margin: 0 !important;
     padding: 0 !important;
     letter-spacing: -0.025em !important;
@@ -321,7 +342,7 @@ p, span, div {
 
 .sx-subtitle {
     font-size: 0.81rem;
-    color: var(--sx-text-muted) !important;
+    color: #475569 !important;
     margin: 3px 0 0 0;
     font-weight: 500;
     line-height: 1.3;
@@ -331,82 +352,85 @@ p, span, div {
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    background-color: #ecfdf5;
+    background: linear-gradient(135deg, #d1fae5 0%, #ecfdf5 100%);
     color: #065f46 !important;
-    border: 1px solid #a7f3d0;
-    padding: 5px 12px;
+    border: 1px solid #6ee7b7;
+    padding: 5px 13px;
     border-radius: 999px;
     font-size: 0.72rem;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.025em;
     white-space: nowrap;
-    box-shadow: 0 1px 2px rgba(16, 185, 129, 0.08);
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.14);
 }
 
 .sx-status-dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background-color: #10b981;
+    background-color: #059669;
     display: inline-block;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
 }
 
-/* Navegación por pestañas tipo Segmented Control moderno */
+/* Navegación por pestañas tipo cápsula colorida */
+div[data-testid="stTabs"] div[role="tablist"],
 .stTabs [data-baseweb="tab-list"] {
-    background-color: #e9eff7 !important;
-    border: 1px solid #dce5f2 !important;
+    background-color: #dde6f4 !important;
+    border: 1px solid #c5d3e8 !important;
     border-radius: 12px !important;
-    padding: 4px !important;
-    gap: 3px !important;
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    padding: 5px !important;
+    gap: 4px !important;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06) !important;
     overflow-x: auto !important;
     overflow-y: hidden !important;
     flex-wrap: nowrap !important;
     scrollbar-width: thin;
 }
 
+div[data-testid="stTabs"] [data-baseweb="tab-border"],
+div[data-testid="stTabs"] [data-baseweb="tab-highlight"],
 .stTabs [data-baseweb="tab-border"],
 .stTabs [data-baseweb="tab-highlight"] {
     display: none !important;
+    height: 0 !important;
+    background: transparent !important;
 }
 
+div[data-testid="stTabs"] button[role="tab"],
 .stTabs [data-baseweb="tab"] {
     background-color: transparent !important;
     border: 1px solid transparent !important;
-    border-radius: 9px !important;
+    border-radius: 8px !important;
     padding: 8px 15px !important;
     white-space: nowrap !important;
     flex-shrink: 0 !important;
-    transition: all 0.18s ease !important;
+    transition: all 0.16s ease !important;
 }
 
-.stTabs [data-baseweb="tab"] p,
-.stTabs [data-baseweb="tab"] [data-testid="stMarkdownContainer"] p {
-    color: #475569 !important;
-    font-weight: 500 !important;
+div[data-testid="stTabs"] button[role="tab"] p,
+.stTabs [data-baseweb="tab"] p {
+    color: #334155 !important;
+    font-weight: 600 !important;
     font-size: 0.83rem !important;
     margin: 0 !important;
 }
 
+div[data-testid="stTabs"] button[role="tab"]:hover,
 .stTabs [data-baseweb="tab"]:hover {
-    background-color: rgba(255, 255, 255, 0.55) !important;
+    background-color: rgba(255, 255, 255, 0.65) !important;
 }
 
-.stTabs [data-baseweb="tab"]:hover p,
-.stTabs [data-baseweb="tab"]:hover [data-testid="stMarkdownContainer"] p {
-    color: var(--sx-text) !important;
-}
-
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
 .stTabs [data-baseweb="tab"][aria-selected="true"] {
-    background-color: #ffffff !important;
-    border: 1px solid rgba(15, 23, 42, 0.06) !important;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    border: 1px solid #1d4ed8 !important;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28) !important;
 }
 
-.stTabs [data-baseweb="tab"][aria-selected="true"] p,
-.stTabs [data-baseweb="tab"][aria-selected="true"] [data-testid="stMarkdownContainer"] p {
-    color: var(--sx-primary) !important;
+div[data-testid="stTabs"] button[role="tab"][aria-selected="true"] p,
+.stTabs [data-baseweb="tab"][aria-selected="true"] p {
+    color: #ffffff !important;
     font-weight: 700 !important;
 }
 
@@ -414,7 +438,7 @@ p, span, div {
     padding-top: 1.25rem !important;
 }
 
-/* Grilla responsiva de KPIs */
+/* Grilla responsiva de KPIs con tinte de color por tarjeta */
 .kpi-grid {
     display: grid;
     gap: 14px;
@@ -435,14 +459,12 @@ p, span, div {
 
 .kpi-card {
     position: relative;
-    background: linear-gradient(180deg, #ffffff 0%, #fcfdff 100%);
-    border: 1px solid var(--sx-border);
     border-radius: var(--sx-radius);
     padding: 16px 18px 15px 18px;
     box-shadow: var(--sx-shadow-sm);
     min-width: 0;
     overflow: hidden;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -454,20 +476,47 @@ p, span, div {
     top: 0;
     left: 0;
     right: 0;
-    height: 3px;
-    opacity: 0.9;
+    height: 4px;
 }
 
-.kpi-green::before  { background: linear-gradient(90deg, #10b981, #34d399); }
-.kpi-blue::before   { background: linear-gradient(90deg, #2563eb, #60a5fa); }
-.kpi-amber::before  { background: linear-gradient(90deg, #d97706, #fbbf24); }
-.kpi-teal::before   { background: linear-gradient(90deg, #0d9488, #2dd4bf); }
-.kpi-rose::before   { background: linear-gradient(90deg, #e11d48, #fb7185); }
-.kpi-slate::before  { background: linear-gradient(90deg, #334155, #64748b); }
+.kpi-green {
+    background: linear-gradient(160deg, #ffffff 0%, #ecfdf5 100%);
+    border: 1px solid #a7f3d0;
+}
+.kpi-green::before { background: linear-gradient(90deg, #059669, #34d399); }
+
+.kpi-blue {
+    background: linear-gradient(160deg, #ffffff 0%, #eff6ff 100%);
+    border: 1px solid #bfdbfe;
+}
+.kpi-blue::before { background: linear-gradient(90deg, #2563eb, #60a5fa); }
+
+.kpi-amber {
+    background: linear-gradient(160deg, #ffffff 0%, #fffbeb 100%);
+    border: 1px solid #fde68a;
+}
+.kpi-amber::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+
+.kpi-teal {
+    background: linear-gradient(160deg, #ffffff 0%, #f0fdfa 100%);
+    border: 1px solid #99f6e4;
+}
+.kpi-teal::before { background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+
+.kpi-rose {
+    background: linear-gradient(160deg, #ffffff 0%, #fff1f2 100%);
+    border: 1px solid #fecdd3;
+}
+.kpi-rose::before { background: linear-gradient(90deg, #e11d48, #fb7185); }
+
+.kpi-slate {
+    background: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+    border: 1px solid #cbd5e1;
+}
+.kpi-slate::before { background: linear-gradient(90deg, #334155, #64748b); }
 
 .kpi-card:hover {
     transform: translateY(-2px);
-    border-color: var(--sx-border-strong);
     box-shadow: var(--sx-shadow-md);
 }
 
@@ -481,16 +530,16 @@ p, span, div {
 
 .kpi-label {
     font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--sx-text-muted) !important;
+    font-weight: 800;
+    color: #475569 !important;
     text-transform: uppercase;
     letter-spacing: 0.055em;
     line-height: 1.25;
 }
 
 .kpi-icon-badge {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     border-radius: 9px;
     display: flex;
     align-items: center;
@@ -498,17 +547,16 @@ p, span, div {
     flex-shrink: 0;
 }
 
-.icon-green  { background-color: #ecfdf5; color: #059669; border: 1px solid #d1fae5; }
-.icon-blue   { background-color: #eff6ff; color: #2563eb; border: 1px solid #dbeafe; }
-.icon-amber  { background-color: #fffbeb; color: #d97706; border: 1px solid #fef3c7; }
-.icon-teal   { background-color: #f0fdfa; color: #0d9488; border: 1px solid #ccfbf1; }
-.icon-rose   { background-color: #fff1f2; color: #e11d48; border: 1px solid #ffe4e6; }
-.icon-slate  { background-color: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+.icon-green  { background-color: #d1fae5; color: #047857; border: 1px solid #6ee7b7; }
+.icon-blue   { background-color: #dbeafe; color: #1d4ed8; border: 1px solid #93c5fd; }
+.icon-amber  { background-color: #fef3c7; color: #b45309; border: 1px solid #fcd34d; }
+.icon-teal   { background-color: #ccfbf1; color: #0f766e; border: 1px solid #5eead4; }
+.icon-rose   { background-color: #ffe4e6; color: #be123c; border: 1px solid #fda4af; }
+.icon-slate  { background-color: #e2e8f0; color: #1e293b; border: 1px solid #cbd5e1; }
 
-/* SIN !important para permitir colores dinámicos (verde/rojo en resultado neto) */
 .kpi-value {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: clamp(1.18rem, 1.42vw, 1.5rem);
+    font-size: clamp(1.2rem, 1.44vw, 1.52rem);
     font-weight: 800;
     color: var(--sx-text);
     font-variant-numeric: tabular-nums;
@@ -522,23 +570,23 @@ p, span, div {
 
 .kpi-sub {
     font-size: 0.74rem;
-    color: #64748b !important;
+    color: #475569 !important;
     margin-top: 8px;
-    font-weight: 500;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1.3;
     padding-top: 7px;
-    border-top: 1px dashed #eef2f7;
+    border-top: 1px dashed rgba(100, 116, 139, 0.28);
 }
 
 .kpi-sub-spacer {
     height: 4px;
 }
 
-/* Tablas contables refinadas */
+/* Tablas contables con encabezados y totales coloreados */
 .salexito-table-wrap {
     background: var(--sx-surface);
-    border: 1px solid var(--sx-border);
+    border: 1px solid #c7d6ec;
     border-radius: var(--sx-radius);
     overflow-x: auto;
     overflow-y: auto;
@@ -546,6 +594,9 @@ p, span, div {
     box-shadow: var(--sx-shadow-sm);
     width: 100%;
 }
+
+.salexito-table-wrap.wrap-rose { border-color: #f8c4cd; }
+.salexito-table-wrap.wrap-teal { border-color: #99f6e4; }
 
 .salexito-table {
     width: 100%;
@@ -555,25 +606,67 @@ p, span, div {
     color: var(--sx-text);
 }
 
+/* Tema por defecto / Azul */
 .salexito-table thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background-color: #f4f7fc;
-    color: #475569;
+    background: linear-gradient(180deg, #dbeafe 0%, #eff6ff 100%);
+    color: #1e3a8a;
     padding: 11px 15px;
-    font-weight: 700;
+    font-weight: 800;
     text-align: left;
     font-size: 0.69rem;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    border-bottom: 1px solid #dce4f0;
+    border-bottom: 2px solid #93c5fd;
     white-space: nowrap;
 }
 
+.salexito-table tfoot td {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    background: linear-gradient(180deg, #dbeafe 0%, #e0ecff 100%);
+    border-top: 2px solid #3b82f6;
+    padding: 12px 15px;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-weight: 800;
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+    color: #1e3a8a;
+    white-space: nowrap;
+}
+
+/* Tema Carmesí para Gastos */
+.salexito-table.table-rose thead th {
+    background: linear-gradient(180deg, #ffe4e8 0%, #fff1f3 100%);
+    color: #9f1239;
+    border-bottom: 2px solid #fda4af;
+}
+
+.salexito-table.table-rose tfoot td {
+    background: linear-gradient(180deg, #ffe4e8 0%, #ffedf0 100%);
+    border-top: 2px solid #f43f5e;
+    color: #9f1239;
+}
+
+/* Tema Teal para Balance Mensual */
+.salexito-table.table-teal thead th {
+    background: linear-gradient(180deg, #ccfbf1 0%, #e6fffa 100%);
+    color: #115e59;
+    border-bottom: 2px solid #5eead4;
+}
+
+.salexito-table.table-teal tfoot td {
+    background: linear-gradient(180deg, #ccfbf1 0%, #e6fffa 100%);
+    border-top: 2px solid #14b8a6;
+    color: #115e59;
+}
+
 .salexito-table tbody td {
-    padding: 11px 15px;
-    border-bottom: 1px solid #f1f5f9;
+    padding: 10px 15px;
+    border-bottom: 1px solid #e9eff7;
     font-variant-numeric: tabular-nums;
     color: #1e293b;
     vertical-align: middle;
@@ -581,7 +674,15 @@ p, span, div {
 }
 
 .salexito-table tbody tr:nth-child(even) td {
-    background-color: #fbfcfe;
+    background-color: #f6f9fe;
+}
+
+.salexito-table.table-rose tbody tr:nth-child(even) td {
+    background-color: #fff8f9;
+}
+
+.salexito-table.table-teal tbody tr:nth-child(even) td {
+    background-color: #f4fdfa;
 }
 
 .salexito-table tbody tr:last-child td {
@@ -589,22 +690,15 @@ p, span, div {
 }
 
 .salexito-table tbody tr:hover td {
-    background-color: #eff6ff;
+    background-color: #e6f0ff;
 }
 
-.salexito-table tfoot td {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    background-color: #f1f5fb;
-    border-top: 2px solid #cbd5e1;
-    padding: 12px 15px;
-    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-weight: 800;
-    font-size: 0.83rem;
-    font-variant-numeric: tabular-nums;
-    color: var(--sx-text);
-    white-space: nowrap;
+.salexito-table.table-rose tbody tr:hover td {
+    background-color: #ffecef;
+}
+
+.salexito-table.table-teal tbody tr:hover td {
+    background-color: #e1fbf4;
 }
 
 .num-right {
@@ -612,13 +706,60 @@ p, span, div {
     white-space: nowrap;
 }
 
+/* Pastilla de fecha con fondo */
+.date-pill {
+    display: inline-block;
+    background-color: #e8f0fe;
+    color: #1e40af;
+    border: 1px solid #bfdbfe;
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.date-pill-rose {
+    background-color: #ffe4e8;
+    color: #9f1239;
+    border-color: #fecdd3;
+}
+
+.date-pill-teal {
+    background-color: #ccfbf1;
+    color: #115e59;
+    border-color: #99f6e4;
+}
+
+/* Pastilla sutil para montos destacados */
+.amt-pill-blue {
+    display: inline-block;
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-weight: 700;
+}
+
+.amt-pill-rose {
+    display: inline-block;
+    background-color: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+    border-radius: 7px;
+    padding: 2px 8px;
+    font-weight: 700;
+}
+
 .badge-ok {
     display: inline-flex;
     align-items: center;
-    background-color: #ecfdf5;
+    background-color: #d1fae5;
     color: #065f46;
-    border: 1px solid #a7f3d0;
-    font-weight: 600;
+    border: 1px solid #6ee7b7;
+    font-weight: 700;
     padding: 3px 10px;
     border-radius: 999px;
     font-size: 0.71rem;
@@ -628,10 +769,10 @@ p, span, div {
 .badge-pending {
     display: inline-flex;
     align-items: center;
-    background-color: #fff1f2;
+    background-color: #ffe4e6;
     color: #9f1239;
-    border: 1px solid #fecdd3;
-    font-weight: 600;
+    border: 1px solid #fda4af;
+    font-weight: 700;
     padding: 3px 10px;
     border-radius: 999px;
     font-size: 0.71rem;
@@ -640,10 +781,10 @@ p, span, div {
 
 .badge-file {
     display: inline-block;
-    background-color: #eff6ff;
+    background-color: #dbeafe;
     color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-    font-weight: 600;
+    border: 1px solid #93c5fd;
+    font-weight: 700;
     padding: 1px 7px;
     border-radius: 6px;
     font-size: 0.66rem;
@@ -653,13 +794,13 @@ p, span, div {
 
 .abono-chip {
     display: inline-block;
-    background-color: #f4f7fc;
-    border: 1px solid #dce4f0;
+    background-color: #e8f0fe;
+    border: 1px solid #bfdbfe;
     border-radius: 7px;
     padding: 2px 8px;
     margin: 2px 4px 2px 0;
     font-size: 0.72rem;
-    color: #334155;
+    color: #1e3a8a;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -667,7 +808,7 @@ p, span, div {
 /* Tarjeta contenedora para gráficos Plotly */
 [data-testid="stPlotlyChart"] {
     background-color: var(--sx-surface);
-    border: 1px solid var(--sx-border);
+    border: 1px solid #c7d6ec;
     border-radius: var(--sx-radius);
     padding: 12px 14px 6px 14px;
     box-shadow: var(--sx-shadow-sm);
@@ -677,7 +818,7 @@ p, span, div {
 [data-testid="stDataFrame"],
 [data-testid="stDataEditor"] {
     background-color: var(--sx-surface);
-    border: 1px solid var(--sx-border);
+    border: 1px solid #c7d6ec;
     border-radius: var(--sx-radius);
     overflow: hidden;
     box-shadow: var(--sx-shadow-sm);
@@ -685,8 +826,9 @@ p, span, div {
 
 /* Formularios y Expanders como paneles elevados */
 [data-testid="stForm"] {
-    background-color: var(--sx-surface) !important;
-    border: 1px solid var(--sx-border) !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+    border: 1px solid #c7d6ec !important;
+    border-top: 3px solid #2563eb !important;
     border-radius: var(--sx-radius) !important;
     padding: 20px 22px !important;
     box-shadow: var(--sx-shadow-sm) !important;
@@ -694,7 +836,7 @@ p, span, div {
 
 [data-testid="stExpander"] {
     background-color: var(--sx-surface) !important;
-    border: 1px solid var(--sx-border) !important;
+    border: 1px solid #c7d6ec !important;
     border-radius: var(--sx-radius) !important;
     box-shadow: var(--sx-shadow-sm) !important;
     overflow: hidden;
@@ -702,17 +844,17 @@ p, span, div {
 
 [data-testid="stExpander"] summary {
     padding: 12px 16px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     font-size: 0.85rem !important;
-    color: var(--sx-text) !important;
-    background-color: var(--sx-surface) !important;
+    color: #1e3a8a !important;
+    background: linear-gradient(90deg, #eff6ff 0%, #f8fbff 100%) !important;
 }
 
 [data-testid="stExpander"] summary:hover {
-    background-color: #f4f7fc !important;
+    background: #dbeafe !important;
 }
 
-/* Campos de entrada (SIN doble borde) */
+/* Campos de entrada */
 div[data-baseweb="input"],
 div[data-baseweb="base-input"],
 div[data-baseweb="select"] > div,
@@ -720,7 +862,7 @@ div[data-testid="stDateInput"] > div > div {
     background-color: var(--sx-surface) !important;
     border: 1px solid var(--sx-border-strong) !important;
     border-radius: 10px !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025) !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03) !important;
     transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
@@ -728,7 +870,7 @@ div[data-baseweb="input"]:focus-within,
 div[data-baseweb="base-input"]:focus-within,
 div[data-baseweb="select"] > div:focus-within {
     border-color: var(--sx-primary) !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.13) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
 }
 
 div[data-baseweb="input"] input,
@@ -782,30 +924,30 @@ div[data-baseweb="calendar"] [aria-selected="true"] {
 }
 
 [data-testid="stNumberInput"] button:hover {
-    background-color: #e2e8f0 !important;
-    color: var(--sx-text) !important;
+    background-color: #dbeafe !important;
+    color: var(--sx-primary) !important;
 }
 
 label, [data-testid="stWidgetLabel"], [data-testid="stWidgetLabel"] p {
-    color: #475569 !important;
-    font-weight: 600 !important;
+    color: #334155 !important;
+    font-weight: 700 !important;
     font-size: 0.77rem !important;
     margin-bottom: 4px !important;
 }
 
-/* Botones con degradado sutil y sombra refinada */
+/* Botones */
 button[kind="primary"],
 button[data-testid="stBaseButton-primary"],
 [data-testid="stFormSubmitButton"] button,
 [data-testid="stBaseButton-primaryFormSubmit"] {
     background: linear-gradient(180deg, #10b981 0%, #059669 100%) !important;
     color: #ffffff !important;
-    border: 1px solid #059669 !important;
+    border: 1px solid #047857 !important;
     border-radius: 10px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     font-size: 0.83rem !important;
     padding: 0.5rem 1.05rem !important;
-    box-shadow: 0 2px 6px rgba(5, 150, 105, 0.24) !important;
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.28) !important;
     white-space: nowrap !important;
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease !important;
 }
@@ -814,9 +956,9 @@ button[kind="primary"]:hover,
 button[data-testid="stBaseButton-primary"]:hover,
 [data-testid="stFormSubmitButton"] button:hover,
 [data-testid="stBaseButton-primaryFormSubmit"]:hover {
-    filter: brightness(1.03);
+    filter: brightness(1.04);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3) !important;
+    box-shadow: 0 5px 14px rgba(5, 150, 105, 0.34) !important;
 }
 
 button[kind="primary"] *,
@@ -827,53 +969,52 @@ button[data-testid="stBaseButton-primary"] *,
 
 div.stButton > button[kind="secondary"],
 button[data-testid="stBaseButton-secondary"] {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    color: var(--sx-text) !important;
-    border: 1px solid var(--sx-border-strong) !important;
+    background: linear-gradient(180deg, #ffffff 0%, #eef4ff 100%) !important;
+    color: #1e3a8a !important;
+    border: 1px solid #93c5fd !important;
     border-radius: 10px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     font-size: 0.82rem !important;
     padding: 0.46rem 0.95rem !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.08) !important;
     white-space: nowrap !important;
     transition: all 0.15s ease !important;
 }
 
 div.stButton > button[kind="secondary"]:hover,
 button[data-testid="stBaseButton-secondary"]:hover {
-    background: #ffffff !important;
-    border-color: #94a3b8 !important;
+    background: #dbeafe !important;
+    border-color: #3b82f6 !important;
     transform: translateY(-1px);
-    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08) !important;
+    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.14) !important;
 }
 
 [data-testid="stDownloadButton"] button {
-    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+    background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%) !important;
     color: #ffffff !important;
-    border: 1px solid #2563eb !important;
+    border: 1px solid #1e40af !important;
     border-radius: 10px !important;
-    font-weight: 600 !important;
+    font-weight: 700 !important;
     font-size: 0.82rem !important;
     padding: 0.5rem 1.05rem !important;
     white-space: nowrap !important;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+    box-shadow: 0 3px 10px rgba(37, 99, 235, 0.28) !important;
     transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease !important;
 }
 
 [data-testid="stDownloadButton"] button:hover {
-    filter: brightness(1.04);
+    filter: brightness(1.05);
     transform: translateY(-1px);
-    box-shadow: 0 5px 14px rgba(37, 99, 235, 0.32) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
 }
 
 [data-testid="stDownloadButton"] button * {
     color: #ffffff !important;
 }
 
-/* Dropzone de archivos minimalista */
 [data-testid="stFileUploaderDropzone"] {
-    background-color: #f8fbff !important;
-    border: 1.5px dashed #93c5fd !important;
+    background: linear-gradient(180deg, #f0f6ff 0%, #f8fbff 100%) !important;
+    border: 1.5px dashed #60a5fa !important;
     border-radius: 12px !important;
     padding: 16px !important;
     transition: all 0.15s ease !important;
@@ -881,7 +1022,7 @@ button[data-testid="stBaseButton-secondary"]:hover {
 
 [data-testid="stFileUploaderDropzone"]:hover {
     border-color: var(--sx-primary) !important;
-    background-color: #eff6ff !important;
+    background-color: #dbeafe !important;
 }
 
 [data-testid="stFileUploaderDropzone"] * {
@@ -889,14 +1030,12 @@ button[data-testid="stBaseButton-secondary"]:hover {
     font-size: 0.82rem !important;
 }
 
-/* Separadores discretos */
 hr {
     border: none !important;
-    border-top: 1px solid #e2e8f0 !important;
+    border-top: 1px solid #cbd9ee !important;
     margin: 1.5rem 0 !important;
 }
 
-/* Alertas limpias */
 [data-testid="stAlert"] {
     border-radius: 12px !important;
     border: 1px solid var(--sx-border) !important;
@@ -904,7 +1043,6 @@ hr {
     box-shadow: var(--sx-shadow-sm) !important;
 }
 
-/* Scrollbar sutil */
 .salexito-table-wrap::-webkit-scrollbar,
 .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
     width: 6px;
@@ -912,7 +1050,7 @@ hr {
 }
 .salexito-table-wrap::-webkit-scrollbar-thumb,
 .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: #94a3b8;
     border-radius: 999px;
 }
 .salexito-table-wrap::-webkit-scrollbar-track,
@@ -920,7 +1058,6 @@ hr {
     background: transparent;
 }
 
-/* Apilado limpio en pantallas estrechas o ventana dividida */
 @media (max-width: 960px) {
     [data-testid="stHorizontalBlock"] {
         flex-wrap: wrap !important;
@@ -1799,11 +1936,11 @@ with tabs[0]:
                 dav_ban = float(r['daviplata']) + float(r['banco'])
                 rows_daily.append(
                     f'<tr>'
-                    f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                    f'<td><span class="date-pill">{esc(r["fecha"])}</span></td>'
                     f'<td class="num-right">{format_cop(r["efectivo"])}</td>'
                     f'<td class="num-right">{format_cop(r["nequi"])}</td>'
                     f'<td class="num-right">{format_cop(dav_ban)}</td>'
-                    f'<td class="num-right" style="font-weight:700; color:#0f172a;">{format_cop(r["total"])}</td>'
+                    f'<td class="num-right"><span class="amt-pill-blue">{format_cop(r["total"])}</span></td>'
                     f'</tr>'
                 )
             html_daily = (
@@ -1821,13 +1958,13 @@ with tabs[0]:
                 f'<td class="num-right">{format_cop(tot_efectivo)}</td>'
                 f'<td class="num-right">{format_cop(tot_nequi)}</td>'
                 f'<td class="num-right">{format_cop(tot_davi + tot_banco)}</td>'
-                f'<td class="num-right" style="color:#2563eb;">{format_cop(tot_caja)}</td>'
+                f'<td class="num-right">{format_cop(tot_caja)}</td>'
                 '</tr></tfoot></table></div>'
             )
             st.markdown(html_daily, unsafe_allow_html=True)
 
         with col_t2:
-            st.markdown('<div class="sx-card-heading">Gastos y compras del mes</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sx-card-heading heading-rose">Gastos y compras del mes</div>', unsafe_allow_html=True)
             if df_g_mes.empty:
                 st.info("No hay gastos registrados en este mes.")
             else:
@@ -1836,13 +1973,13 @@ with tabs[0]:
                     comp_badge = '<span class="badge-file">Adjunto</span>' if r['tiene_comprobante'] == 1 else ""
                     rows_gastos.append(
                         f'<tr>'
-                        f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["fecha"])}</td>'
+                        f'<td><span class="date-pill date-pill-rose">{esc(r["fecha"])}</span></td>'
                         f'<td>{esc(r["concepto"])}{comp_badge}</td>'
-                        f'<td class="num-right" style="font-weight:700; color:#e11d48;">{format_cop(abs(r["monto"]))}</td>'
+                        f'<td class="num-right"><span class="amt-pill-rose">{format_cop(abs(r["monto"]))}</span></td>'
                         f'</tr>'
                     )
                 html_gastos = (
-                    '<div class="salexito-table-wrap"><table class="salexito-table">'
+                    '<div class="salexito-table-wrap wrap-rose"><table class="salexito-table table-rose">'
                     '<thead><tr>'
                     '<th>Fecha</th>'
                     '<th>Concepto</th>'
@@ -1851,7 +1988,7 @@ with tabs[0]:
                     '<tbody>' + "".join(rows_gastos) + '</tbody>'
                     '<tfoot><tr>'
                     '<td colspan="2">TOTAL GASTOS MES</td>'
-                    f'<td class="num-right" style="color:#e11d48;">{format_cop(tot_gastos_grandes)}</td>'
+                    f'<td class="num-right">{format_cop(tot_gastos_grandes)}</td>'
                     '</tr></tfoot></table></div>'
                 )
                 st.markdown(html_gastos, unsafe_allow_html=True)
@@ -2011,7 +2148,7 @@ with tabs[2]:
                 estado_html = '<span class="badge-ok">Positivo</span>' if es_pos else '<span class="badge-pending">Negativo</span>'
                 rows_mini.append(
                     f'<tr>'
-                    f'<td style="font-weight:600;">{esc(rm["mes_año"])}</td>'
+                    f'<td><span class="date-pill date-pill-teal">{esc(rm["mes_año"])}</span></td>'
                     f'<td class="num-right">{format_cop(rm["Ingresos"])}</td>'
                     f'<td class="num-right">{format_cop(rm["Gastos"])}</td>'
                     f'<td class="num-right" style="font-weight:700; color:{c_flujo};">{format_cop(flujo_v)}</td>'
@@ -2020,7 +2157,7 @@ with tabs[2]:
                     f'</tr>'
                 )
             html_mini = (
-                '<div class="salexito-table-wrap"><table class="salexito-table">'
+                '<div class="salexito-table-wrap wrap-teal"><table class="salexito-table table-teal">'
                 '<thead><tr>'
                 '<th>Mes</th>'
                 '<th class="num-right">Ingresos</th>'
@@ -2380,7 +2517,7 @@ with tabs[4]:
 
     df_flujo = bal_global["df_mensual"]
     if not df_flujo.empty:
-        st.markdown('<div class="sx-card-heading" style="margin-top:0.5rem;">Histórico mensual: resultado vs. acumulado</div>', unsafe_allow_html=True)
+        st.markdown('<div class="sx-card-heading heading-teal" style="margin-top:0.5rem;">Histórico mensual: resultado vs. acumulado</div>', unsafe_allow_html=True)
         rows_flujo = []
         for _, r in df_flujo.iterrows():
             c_f = "#059669" if r['Flujo_Mes'] >= 0 else "#e11d48"
@@ -2388,17 +2525,17 @@ with tabs[4]:
             signo = "+" if r['Flujo_Mes'] > 0 else ""
             rows_flujo.append(
                 f'<tr>'
-                f'<td style="font-weight:600;">{esc(r["mes_año"])}</td>'
+                f'<td><span class="date-pill date-pill-teal">{esc(r["mes_año"])}</span></td>'
                 f'<td class="num-right">{format_cop(r["Ingresos"])}</td>'
                 f'<td class="num-right">{format_cop(r["Gastos"])}</td>'
                 f'<td class="num-right" style="font-weight:700; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
                 f'<td class="num-right" style="font-weight:700; color:#0d9488;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
-                f'<td class="num-right" style="font-weight:800; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
+                f'<td class="num-right"><span class="amt-pill-blue" style="color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</span></td>'
                 f'</tr>'
             )
 
         html_flujo = (
-            '<div class="salexito-table-wrap"><table class="salexito-table">'
+            '<div class="salexito-table-wrap wrap-teal"><table class="salexito-table table-teal">'
             '<thead><tr>'
             '<th>Mes</th>'
             '<th class="num-right">Ingresos caja</th>'
@@ -2417,18 +2554,18 @@ with tabs[4]:
             st.markdown('<div class="sx-card-heading">Evolución mensual</div>', unsafe_allow_html=True)
             fig_evo = go.Figure()
             fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#10b981'))
-            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#cbd5e1'))
+            fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#f43f5e'))
             fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. positivos', mode='lines+markers', line=dict(color='#2563eb', width=2.5)))
             fig_evo.update_layout(barmode='group')
             apply_chart_theme(fig_evo, height=340, legend_top=True)
             st.plotly_chart(fig_evo, use_container_width=True)
 
         with col_g_right:
-            st.markdown('<div class="sx-card-heading">Gastos por categoría</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sx-card-heading heading-amber">Gastos por categoría</div>', unsafe_allow_html=True)
             if not df_gastos_m.empty:
                 df_cat_sum = df_gastos_m.assign(monto_abs=df_gastos_m['monto'].abs()).groupby('categoria')['monto_abs'].sum().reset_index()
-                palette_corp = ['#0f172a', '#2563eb', '#0d9488', '#10b981', '#64748b', '#94a3b8']
-                fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.58, color_discrete_sequence=palette_corp)
+                palette_corp = ['#2563eb', '#10b981', '#d97706', '#0d9488', '#e11d48', '#64748b']
+                fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.56, color_discrete_sequence=palette_corp)
                 fig_pie.update_traces(textposition='inside', textinfo='percent', textfont=dict(color='#ffffff', size=11))
                 apply_chart_theme(fig_pie, height=340, legend_top=False)
                 fig_pie.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5, font=dict(size=11)))
@@ -2460,7 +2597,7 @@ with tabs[4]:
             st.plotly_chart(fig_bar, use_container_width=True)
 
     st.divider()
-    st.markdown('<div class="sx-card-heading">Estado de cuentas por pagar activas</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sx-card-heading heading-rose">Estado de cuentas por pagar activas</div>', unsafe_allow_html=True)
     if not df_deudas_m.empty:
         df_d_pend = df_deudas_m[df_deudas_m['estado'] != 'Saldada'].copy()
         if not df_d_pend.empty:
@@ -2584,7 +2721,7 @@ with tabs[6]:
         df_pendientes = df_deudas[df_deudas['estado'] != 'Saldada'].copy()
 
         if not df_pendientes.empty:
-            st.markdown('<div class="sx-card-heading" style="margin-top:0.85rem;">Registrar abono a deuda activa</div>', unsafe_allow_html=True)
+            st.markdown('<div class="sx-card-heading heading-green" style="margin-top:0.85rem;">Registrar abono a deuda activa</div>', unsafe_allow_html=True)
             opciones_selector = []
             pendientes_records = df_pendientes.to_dict('records')
             for r in pendientes_records:
@@ -2733,11 +2870,11 @@ with tabs[6]:
 
                 rows_deudas.append(
                     f'<tr>'
-                    f'<td style="font-weight:600; color:#334155; white-space:nowrap;">{esc(r["mes_origen"])}</td>'
+                    f'<td><span class="date-pill">{esc(r["mes_origen"])}</span></td>'
                     f'<td style="font-weight:600;">{esc(r["concepto"])}</td>'
                     f'<td class="num-right">{format_cop(tot)}</td>'
-                    f'<td class="num-right" style="color:#059669; font-weight:600;">{format_cop(abo)}</td>'
-                    f'<td class="num-right" style="font-weight:700; color:#e11d48;">{format_cop(pen)}</td>'
+                    f'<td class="num-right" style="color:#059669; font-weight:700;">{format_cop(abo)}</td>'
+                    f'<td class="num-right"><span class="amt-pill-rose">{format_cop(pen)}</span></td>'
                     f'<td>{hist_badges}</td>'
                     f'<td style="text-align:center;">{estado_badge}</td>'
                     f'</tr>'
@@ -2758,8 +2895,8 @@ with tabs[6]:
                 '<tfoot><tr>'
                 '<td colspan="2">TOTALES DE LA SELECCIÓN</td>'
                 f'<td class="num-right">{format_cop(tot_f_global)}</td>'
-                f'<td class="num-right" style="color:#059669;">{format_cop(tot_f_abonado)}</td>'
-                f'<td class="num-right" style="color:#e11d48;">{format_cop(tot_f_pendiente)}</td>'
+                f'<td class="num-right" style="color:#047857;">{format_cop(tot_f_abonado)}</td>'
+                f'<td class="num-right" style="color:#be123c;">{format_cop(tot_f_pendiente)}</td>'
                 '<td colspan="2"></td>'
                 '</tr></tfoot></table></div>'
             )
