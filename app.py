@@ -2673,13 +2673,28 @@ elif current_page == "Presupuestos":
                             "valor_inicial": float(r['valor_inicial']) if pd.notna(r['valor_inicial']) else 0.0,
                             "valor_final": float(r['valor_final']) if pd.notna(r['valor_final']) else 0.0
                         })
-                with engine.begin() as conn:
-                    # Asegurar la tabla de presupuestos con el esquema correcto
-                    # (mes/concepto/valor_inicial/valor_final) antes de guardar.
-                    if db_type == "postgres":
+                # Asegurar la tabla de presupuestos con el esquema correcto
+                # (mes/concepto/valor_inicial/valor_final) antes de guardar.
+                # La tabla puede existir de una versión anterior sin alguna
+                # de estas columnas, por eso se agregan si faltan.
+                if db_type == "postgres":
+                    with engine.begin() as conn:
                         conn.execute(text("CREATE TABLE IF NOT EXISTS presupuestos_mensuales (id SERIAL PRIMARY KEY, mes VARCHAR(20), concepto TEXT, valor_inicial FLOAT, valor_final FLOAT);"))
-                    else:
+                        conn.execute(text("ALTER TABLE presupuestos_mensuales ADD COLUMN IF NOT EXISTS mes VARCHAR(20);"))
+                        conn.execute(text("ALTER TABLE presupuestos_mensuales ADD COLUMN IF NOT EXISTS concepto TEXT;"))
+                        conn.execute(text("ALTER TABLE presupuestos_mensuales ADD COLUMN IF NOT EXISTS valor_inicial FLOAT;"))
+                        conn.execute(text("ALTER TABLE presupuestos_mensuales ADD COLUMN IF NOT EXISTS valor_final FLOAT;"))
+                    try:
+                        with engine.begin() as conn:
+                            conn.execute(text("CREATE SEQUENCE IF NOT EXISTS presupuestos_mensuales_id_seq;"))
+                            conn.execute(text("ALTER TABLE presupuestos_mensuales ALTER COLUMN id SET DEFAULT nextval('presupuestos_mensuales_id_seq');"))
+                            conn.execute(text("SELECT setval('presupuestos_mensuales_id_seq', COALESCE((SELECT MAX(id) FROM presupuestos_mensuales), 0) + 1, false);"))
+                    except Exception:
+                        pass
+                else:
+                    with engine.begin() as conn:
                         conn.execute(text("CREATE TABLE IF NOT EXISTS presupuestos_mensuales (id INTEGER PRIMARY KEY AUTOINCREMENT, mes TEXT, concepto TEXT, valor_inicial REAL, valor_final REAL);"))
+                with engine.begin() as conn:
                     conn.execute(text("DELETE FROM presupuestos_mensuales WHERE mes = :mes"), {"mes": mes_pres_sel})
                     if pres_payload:
                         conn.execute(text("""
