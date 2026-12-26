@@ -2612,10 +2612,21 @@ elif current_page == "Presupuestos":
     if mes_actual_str not in meses_disponibles:
         meses_disponibles.append(mes_actual_str)
 
+    # Incluir también el mes siguiente para poder crear el presupuesto
+    # del próximo mes antes de que empiece (p. ej. enero en diciembre).
+    _hoy = date.today()
+    _anio_sig = _hoy.year + (1 if _hoy.month == 12 else 0)
+    _mes_sig = 1 if _hoy.month == 12 else _hoy.month + 1
+    mes_siguiente_str = f"{_anio_sig:04d}-{_mes_sig:02d}"
+    if mes_siguiente_str not in meses_disponibles:
+        meses_disponibles.append(mes_siguiente_str)
+
     if not df_pres_all.empty and 'mes' in df_pres_all.columns:
         for m in df_pres_all['mes'].unique():
-            if m and str(m) not in meses_disponibles:
-                meses_disponibles.append(str(m))
+            # Solo meses válidos YYYY-MM (evita valores nulos tipo 'nan'
+            # de registros antiguos en el selector).
+            if m and re.match(r'^\d{4}-\d{2}$', str(m).strip()) and str(m).strip() not in meses_disponibles:
+                meses_disponibles.append(str(m).strip())
 
     with st.container(border=True):
         col_p1, col_p2 = st.columns([1.4, 3.6], vertical_alignment="bottom")
