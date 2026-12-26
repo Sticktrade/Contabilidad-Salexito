@@ -1968,24 +1968,34 @@ with st.sidebar:
     _opciones_arranque = ["Todos"] + _meses_nav
     if st.session_state["mes_arranque_limpio"] not in _opciones_arranque:
         st.session_state["mes_arranque_limpio"] = "Todos"
+    if "sb_arranque_limpio" not in st.session_state or st.session_state["sb_arranque_limpio"] not in _opciones_arranque:
+        st.session_state["sb_arranque_limpio"] = st.session_state["mes_arranque_limpio"]
+
+    def _sync_arranque_from_sb():
+        st.session_state["mes_arranque_limpio"] = st.session_state["sb_arranque_limpio"]
+
+    def _reset_arranque_limpio():
+        st.session_state["mes_arranque_limpio"] = "Todos"
+        st.session_state["sb_arranque_limpio"] = "Todos"
 
     st.markdown('<p class="sx-sb-group">ARRANQUE LIMPIO</p>', unsafe_allow_html=True)
-    sel_arranque = st.selectbox(
+    st.selectbox(
         "Ver cuentas desde",
         _opciones_arranque,
-        index=_opciones_arranque.index(st.session_state["mes_arranque_limpio"]),
         format_func=lambda x: "Todos los meses" if x == "Todos" else f"Desde {x}",
         key="sb_arranque_limpio",
+        on_change=_sync_arranque_from_sb,
         help="Filtra reportes, arrastres y gráficas desde un mes en adelante para no mezclar meses anteriores."
     )
-    if sel_arranque != st.session_state["mes_arranque_limpio"]:
-        st.session_state["mes_arranque_limpio"] = sel_arranque
-        st.rerun()
 
     if st.session_state["mes_arranque_limpio"] != "Todos":
-        if st.button("Ver todo el histórico", key="sb_reset_arranque", type="secondary", use_container_width=True):
-            st.session_state["mes_arranque_limpio"] = "Todos"
-            st.rerun()
+        st.button(
+            "Ver todo el histórico",
+            key="sb_reset_arranque",
+            type="secondary",
+            use_container_width=True,
+            on_click=_reset_arranque_limpio
+        )
 
     st.markdown(
         f'<div class="sx-sb-footer-card">'
