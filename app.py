@@ -74,6 +74,33 @@ def es_pago_deuda(categoria, concepto=""):
     return cat == "pago deuda/terceros" or conc.startswith("abono a deuda:")
 
 
+def get_available_months(df_cierres, df_gastos, df_deudas=None):
+    """Obtiene la lista ordenada de meses (YYYY-MM) presentes en cierres, gastos y deudas."""
+    meses = set()
+    if df_cierres is not None and not df_cierres.empty and 'fecha' in df_cierres.columns:
+        meses.update(pd.to_datetime(df_cierres['fecha'], errors='coerce').dt.strftime('%Y-%m').dropna().unique())
+    if df_gastos is not None and not df_gastos.empty and 'fecha' in df_gastos.columns:
+        meses.update(pd.to_datetime(df_gastos['fecha'], errors='coerce').dt.strftime('%Y-%m').dropna().unique())
+    if df_deudas is not None and not df_deudas.empty and 'mes_origen' in df_deudas.columns:
+        for m in df_deudas['mes_origen'].dropna().unique():
+            m_s = str(m).strip()
+            if re.match(r'^\d{4}-\d{2}$', m_s):
+                meses.add(m_s)
+    return sorted(meses)
+
+
+def filter_from_start_month(df, date_col, start_month):
+    """Filtra un DataFrame para incluir solo registros desde start_month (YYYY-MM) en adelante."""
+    if df is None or df.empty or not start_month or start_month == "Todos":
+        return df
+    out = df.copy()
+    if date_col == "mes_origen":
+        mes_series = out[date_col].astype(str).str.strip()
+        return out[mes_series >= start_month].copy()
+    mes_series = pd.to_datetime(out[date_col], errors='coerce').dt.strftime('%Y-%m')
+    return out[mes_series >= start_month].copy()
+
+
 def format_cop(val):
     """Formato contable COP con signo correcto (-$50.000)."""
     try:
@@ -1931,6 +1958,35 @@ with st.sidebar:
                 st.session_state["nav_page"] = label
                 st.rerun()
 
+    if "mes_arranque_limpio" not in st.session_state:
+        st.session_state["mes_arranque_limpio"] = "Todos"
+
+    _df_c_nav = load_cierres_diarios()
+    _df_g_nav = load_gastos_ligeros()
+    _df_d_nav = load_cuentas_por_pagar()
+    _meses_nav = get_available_months(_df_c_nav, _df_g_nav, _df_d_nav)
+    _opciones_arranque = ["Todos"] + _meses_nav
+    if st.session_state["mes_arranque_limpio"] not in _opciones_arranque:
+        st.session_state["mes_arranque_limpio"] = "Todos"
+
+    st.markdown('<p class="sx-sb-group">ARRANQUE LIMPIO</p>', unsafe_allow_html=True)
+    sel_arranque = st.selectbox(
+        "Ver cuentas desde",
+        _opciones_arranque,
+        index=_opciones_arranque.index(st.session_state["mes_arranque_limpio"]),
+        format_func=lambda x: "Todos los meses" if x == "Todos" else f"Desde {x}",
+        key="sb_arranque_limpio",
+        help="Filtra reportes, arrastres y gráficas desde un mes en adelante para no mezclar meses anteriores."
+    )
+    if sel_arranque != st.session_state["mes_arranque_limpio"]:
+        st.session_state["mes_arranque_limpio"] = sel_arranque
+        st.rerun()
+
+    if st.session_state["mes_arranque_limpio"] != "Todos":
+        if st.button("Ver todo el histórico", key="sb_reset_arranque", type="secondary", use_container_width=True):
+            st.session_state["mes_arranque_limpio"] = "Todos"
+            st.rerun()
+
     st.markdown(
         f'<div class="sx-sb-footer-card">'
         f'<div class="sx-sb-footer-title">Estado de sincronización</div>'
@@ -1949,6 +2005,11 @@ with st.sidebar:
 # -----------------------------------------------------------------------------
 current_page = st.session_state["nav_page"]
 current_desc = PAGE_DESCRIPTIONS.get(current_page, "")
+mes_arranque = st.session_state.get("mes_arranque_limpio", "Todos")
+arranque_pill = (
+    f'<span class="sx-loc-pill" style="background:#fff0ef; color:#e0443c !important; border-color:#ffd5d2;">Filtro: Desde {esc(mes_arranque)}</span>'
+    if mes_arranque != "Todos" else ""
+)
 
 st.markdown(
     f'<div class="sx-topbar">'
@@ -1958,6 +2019,7 @@ st.markdown(
     f'<div class="sx-page-sub">{esc(current_desc)}</div>'
     f'</div>'
     f'<div class="sx-topbar-right">'
+    f'{arranque_pill}'
     f'<span class="sx-loc-pill">Pereira · COP</span>'
     f'<span class="sx-status-pill"><span class="sx-status-dot"></span>{esc(db_type.upper())} · Sincronizado</span>'
     f'</div>'
@@ -1970,8 +2032,8 @@ st.markdown(
 # VISTA 0: RECUENTO MENSUAL
 # =============================================================================
 if current_page == "Recuento Mensual":
-    df_cierres = load_cierres_diarios()
-    df_gastos = load_gastos_ligeros()
+    df_cierres = filter_from_start_month(load_cierres_diarios(), "fecha", mes_arranque)
+    df_gastos = filter_from_start_month(load_gastos_ligeros(), "fecha", mes_arranque)
 
     if df_cierres.empty:
         with st.container(border=True):
@@ -2232,23 +2294,26 @@ elif current_page == "Cargar Caja":
 # VISTA 2: GASTOS MENSUALES Y BALANCE DE ARRASTRE
 # =============================================================================
 elif current_page == "Gastos y Balance":
-    df_cierres_bal = load_cierres_diarios()
-    df_gastos_all = load_gastos_ligeros()
-    df_deudas_bal = load_cuentas_por_pagar()
+    df_cierres_bal = filter_from_start_month(load_cierres_diarios(), "fecha", mes_arranque)
+    df_gastos_all = filter_from_start_month(load_gastos_ligeros(), "fecha", mes_arranque)
+    df_deudas_bal = filter_from_start_month(load_cuentas_por_pagar(), "mes_origen", mes_arranque)
 
     meses_bal = set([date.today().strftime('%Y-%m')])
     if not df_cierres_bal.empty:
         meses_bal.update(pd.to_datetime(df_cierres_bal['fecha'], errors='coerce').dt.strftime('%Y-%m').dropna().unique())
     if not df_gastos_all.empty:
         meses_bal.update(pd.to_datetime(df_gastos_all['fecha'], errors='coerce').dt.strftime('%Y-%m').dropna().unique())
+    if mes_arranque != "Todos":
+        meses_bal = {m for m in meses_bal if m >= mes_arranque} or {mes_arranque}
     meses_bal_sorted = sorted(list(meses_bal))
 
     with st.container(border=True):
         col_b_hdr1, col_b_hdr2 = st.columns([3.5, 1.3], vertical_alignment="bottom")
         with col_b_hdr1:
+            sub_arranque = f" · Arranque limpio desde {mes_arranque}" if mes_arranque != "Todos" else ""
             st.markdown(
                 '<div class="sx-card-title">Estado de ahorro y balance acumulado</div>'
-                '<div class="sx-card-sub">Arrastre histórico, resultado del período y patrimonio descontando cuentas por pagar.</div>',
+                f'<div class="sx-card-sub">Arrastre, resultado del período y balance real descontando cuentas por pagar{esc(sub_arranque)}.</div>',
                 unsafe_allow_html=True
             )
         with col_b_hdr2:
@@ -2265,68 +2330,26 @@ elif current_page == "Gastos y Balance":
             "sub": f"Saldo antes de {mes_balance_sel}"
         },
         {
-            "label": f"Balance {mes_balance_sel}",
+            "label": f"Resultado {mes_balance_sel}",
             "value": format_cop(bal["flujo_mes"]),
             "accent": "green" if bal['flujo_mes'] >= 0 else "rose",
             "value_color": "#15803d" if bal['flujo_mes'] >= 0 else "#be123c",
-            "sub": f"Ing: {format_cop(bal['ingresos_mes'])} · Gas: {format_cop(bal['gastos_mes'])}"
+            "sub": f"Ing: {format_cop(bal['ingresos_mes'])} · Op: {format_cop(bal['gastos_operativos_mes'])}"
         },
         {
-            "label": "Acum. meses positivos",
-            "value": format_cop(bal["total_meses_positivos_corte"]),
+            "label": f"Deuda nueva vs. pagada ({mes_balance_sel})",
+            "value": f"+{format_cop(bal['deuda_nueva_mes'])} / -{format_cop(bal['pagos_deuda_mes'])}",
             "accent": "yellow",
-            "sub": f"Suma de {bal['cant_meses_positivos_corte']} mes(es) en positivo"
-        },
-        {
-            "label": "Balance global bruto",
-            "value": format_cop(bal["acumulado_al_cierre_mes"]),
-            "accent": "coral" if bal['acumulado_al_cierre_mes'] >= 0 else "rose",
-            "sub": "Sin descontar deudas"
+            "sub": f"Adquirida: {format_cop(bal['deuda_nueva_mes'])} · Abonada: {format_cop(bal['pagos_deuda_mes'])}"
         },
         {
             "label": "Balance neto al corte",
             "value": format_cop(bal["balance_neto_al_corte"]),
             "accent": "slate" if bal['balance_neto_al_corte'] >= 0 else "rose",
             "value_color": "#1e1e24" if bal['balance_neto_al_corte'] >= 0 else "#be123c",
-            "sub": f"Deudas al corte: -{format_cop(bal['deudas_pendientes_corte'])}"
+            "sub": f"Bruto: {format_cop(bal['acumulado_al_cierre_mes'])} · Deudas: -{format_cop(bal['deudas_pendientes_corte'])}"
         }
-    ], cols_class="kpi-grid-5")
-
-    render_kpi_grid([
-        {
-            "label": f"Gasto operativo ({mes_balance_sel})",
-            "value": format_cop(bal["gastos_operativos_mes"]),
-            "accent": "yellow",
-            "sub": f"Resultado op.: {format_cop(bal['resultado_operativo_mes'])} ({bal['margen_operativo_mes_pct']:.1f}%)"
-        },
-        {
-            "label": f"Deuda vieja pagada ({mes_balance_sel})",
-            "value": format_cop(bal["pagos_deuda_mes"]),
-            "accent": "green",
-            "sub": "Abonos sincronizados desde Cuentas por Pagar"
-        },
-        {
-            "label": f"Deuda nueva adquirida ({mes_balance_sel})",
-            "value": format_cop(bal["deuda_nueva_mes"]),
-            "accent": "coral" if bal["deuda_nueva_mes"] > 0 else "slate",
-            "value_color": "#be123c" if bal["deuda_nueva_mes"] > 0 else "#15803d",
-            "sub": "Obligaciones con mes de origen en este período"
-        }
-    ], cols_class="kpi-grid-3")
-
-    with st.expander(f"📋 Resumen rápido de cierre para WhatsApp ({mes_balance_sel})"):
-        resumen_wa = (
-            f"📊 *Cierre Papelería Salexito — {mes_balance_sel}*\n"
-            f"• Ventas/Ingresos caja: {format_cop(bal['ingresos_mes'])}\n"
-            f"• Gastos operativos: {format_cop(bal['gastos_operativos_mes'])}\n"
-            f"• Resultado operativo: {format_cop(bal['resultado_operativo_mes'])} ({bal['margen_operativo_mes_pct']:.1f}%)\n"
-            f"• Deuda vieja pagada: {format_cop(bal['pagos_deuda_mes'])}\n"
-            f"• Deuda nueva adquirida: {format_cop(bal['deuda_nueva_mes'])}\n"
-            f"• Flujo de caja del mes: {format_cop(bal['flujo_mes'])}\n"
-            f"• Balance neto al corte (desc. deudas): {format_cop(bal['balance_neto_al_corte'])}"
-        )
-        st.caption("Copia y pega este resumen para llevar el control mensual desde WhatsApp.")
-        st.code(resumen_wa, language=None)
+    ], cols_class="kpi-grid-4")
 
     df_m_corte = bal["df_mensual"]
     if not df_m_corte.empty:
@@ -2344,7 +2367,7 @@ elif current_page == "Gastos y Balance":
                     f'<td class="num-right">{format_cop(rm["Ingresos"])}</td>'
                     f'<td class="num-right">{format_cop(rm["Gastos"])}</td>'
                     f'<td class="num-right" style="font-weight:700; color:{c_flujo};">{format_cop(flujo_v)}</td>'
-                    f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(rm["Acum_Meses_Positivos"])}</td>'
+                    f'<td class="num-right" style="font-weight:700;">{format_cop(rm["Ahorro_Acumulado_Global"])}</td>'
                     f'<td style="text-align:center;">{estado_html}</td>'
                     f'</tr>'
                 )
@@ -2355,7 +2378,7 @@ elif current_page == "Gastos y Balance":
                 '<th class="num-right">Ingresos</th>'
                 '<th class="num-right">Gastos</th>'
                 '<th class="num-right">Resultado mes</th>'
-                '<th class="num-right">Acum. solo positivos</th>'
+                '<th class="num-right">Balance acumulado</th>'
                 '<th style="text-align:center;">Estado</th>'
                 '</tr></thead><tbody>' + "".join(rows_mini) + '</tbody></table></div>'
             )
@@ -2678,24 +2701,18 @@ elif current_page == "Presupuestos":
 # VISTA 4: BALANCE Y MÉTRICAS
 # =============================================================================
 elif current_page == "Balance y Métricas":
-    df_cierres_m = load_cierres_diarios()
-    df_gastos_m = load_gastos_ligeros()
-    df_deudas_m = load_cuentas_por_pagar()
+    df_cierres_m = filter_from_start_month(load_cierres_diarios(), "fecha", mes_arranque)
+    df_gastos_m = filter_from_start_month(load_gastos_ligeros(), "fecha", mes_arranque)
+    df_deudas_m = filter_from_start_month(load_cuentas_por_pagar(), "mes_origen", mes_arranque)
 
     bal_global = calcular_resumen_balance_general(df_cierres_m, df_gastos_m, df_deudas_m)
 
     render_kpi_grid([
         {
-            "label": "Ingresos históricos",
+            "label": "Ingresos del período",
             "value": format_cop(bal_global["ingresos_totales"]),
             "accent": "coral",
             "sub": f"Gastos op.: {format_cop(bal_global['gastos_operativos_total'])} · Margen: {bal_global['margen_operativo_global_pct']:.1f}%"
-        },
-        {
-            "label": "Acum. meses positivos",
-            "value": format_cop(bal_global["total_meses_positivos_global"]),
-            "accent": "yellow",
-            "sub": f"{bal_global['cant_meses_positivos_global']} mes(es) en positivo"
         },
         {
             "label": "Balance sin deudas",
@@ -2714,20 +2731,20 @@ elif current_page == "Balance y Métricas":
             "value": format_cop(bal_global["balance_neto_con_deudas"]),
             "accent": "slate" if bal_global['balance_neto_con_deudas'] >= 0 else "rose",
             "value_color": "#15803d" if bal_global['balance_neto_con_deudas'] >= 0 else "#be123c",
-            "sub": "Balance global − Deudas"
+            "sub": "Balance sin deudas − Deudas"
         }
-    ], cols_class="kpi-grid-5")
+    ], cols_class="kpi-grid-4")
 
     df_flujo = bal_global["df_mensual"]
     if not df_flujo.empty:
         col_g_left, col_g_right = st.columns([1.45, 1])
         with col_g_left:
             with st.container(border=True):
-                render_card_header("Evolución mensual", "Ingresos, gastos y acumulado de meses positivos", "Tendencia", "coral")
+                render_card_header("Evolución mensual", "Ingresos, gastos y balance acumulado real", "Tendencia", "coral")
                 fig_evo = go.Figure()
                 fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Ingresos'], name='Ingresos', marker_color='#16a34a'))
                 fig_evo.add_trace(go.Bar(x=df_flujo['mes_año'], y=df_flujo['Gastos'], name='Gastos', marker_color='#ffd54f'))
-                fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Acum_Meses_Positivos'], name='Acum. positivos', mode='lines+markers', line=dict(color='#ff5a52', width=2.5)))
+                fig_evo.add_trace(go.Scatter(x=df_flujo['mes_año'], y=df_flujo['Ahorro_Acumulado_Global'], name='Balance acumulado', mode='lines+markers', line=dict(color='#ff5a52', width=2.5)))
                 fig_evo.update_layout(barmode='group')
                 apply_chart_theme(fig_evo, height=340, legend_top=True)
                 st.plotly_chart(fig_evo, use_container_width=True)
@@ -2761,7 +2778,6 @@ elif current_page == "Balance y Métricas":
                     f'<td class="num-right">{format_cop(r["Ingresos"])}</td>'
                     f'<td class="num-right">{format_cop(r["Gastos"])}</td>'
                     f'<td class="num-right" style="font-weight:700; color:{c_f};">{signo}{format_cop(r["Flujo_Mes"])}</td>'
-                    f'<td class="num-right" style="font-weight:600; color:#0f766e;">{format_cop(r["Acum_Meses_Positivos"])}</td>'
                     f'<td class="num-right" style="font-weight:700; color:{c_a};">{format_cop(r["Ahorro_Acumulado_Global"])}</td>'
                     f'</tr>'
                 )
@@ -2773,8 +2789,7 @@ elif current_page == "Balance y Métricas":
                 '<th class="num-right">Ingresos caja</th>'
                 '<th class="num-right">Gastos mes</th>'
                 '<th class="num-right">Resultado mes</th>'
-                '<th class="num-right">Acum. solo positivos</th>'
-                '<th class="num-right">Balance global</th>'
+                '<th class="num-right">Balance acumulado</th>'
                 '</tr></thead><tbody>' + "".join(rows_flujo) + '</tbody></table></div>'
             )
             st.markdown(html_flujo, unsafe_allow_html=True)
@@ -3019,7 +3034,7 @@ elif current_page == "Cuentas por Pagar":
         def render_explorador_deudas():
             with st.container(border=True):
                 render_card_header("Explorador y filtros de obligaciones", "Filtra por mes, estado o concepto y exporta el listado exacto a PDF.", "Control", "neutral")
-                df_d_base = load_cuentas_por_pagar()
+                df_d_base = filter_from_start_month(load_cuentas_por_pagar(), "mes_origen", mes_arranque)
 
                 meses_deudas = ["Todos"] + sorted([str(m) for m in df_d_base['mes_origen'].dropna().unique() if str(m).strip()], reverse=True)
 
