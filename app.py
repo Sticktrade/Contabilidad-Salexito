@@ -2674,6 +2674,12 @@ elif current_page == "Presupuestos":
                             "valor_final": float(r['valor_final']) if pd.notna(r['valor_final']) else 0.0
                         })
                 with engine.begin() as conn:
+                    # Asegurar la tabla de presupuestos con el esquema correcto
+                    # (mes/concepto/valor_inicial/valor_final) antes de guardar.
+                    if db_type == "postgres":
+                        conn.execute(text("CREATE TABLE IF NOT EXISTS presupuestos_mensuales (id SERIAL PRIMARY KEY, mes VARCHAR(20), concepto TEXT, valor_inicial FLOAT, valor_final FLOAT);"))
+                    else:
+                        conn.execute(text("CREATE TABLE IF NOT EXISTS presupuestos_mensuales (id INTEGER PRIMARY KEY AUTOINCREMENT, mes TEXT, concepto TEXT, valor_inicial REAL, valor_final REAL);"))
                     conn.execute(text("DELETE FROM presupuestos_mensuales WHERE mes = :mes"), {"mes": mes_pres_sel})
                     if pres_payload:
                         conn.execute(text("""
