@@ -36,6 +36,44 @@ def esc(val):
     return html.escape("" if val is None or pd.isna(val) else str(val))
 
 
+def pdf_esc(val):
+    """Escapa texto para Paragraph de ReportLab evitando errores por &, < o >."""
+    return html.escape("" if val is None or pd.isna(val) else str(val))
+
+
+def safe_float(val, default=0.0):
+    """Convierte valores arbitrarios (incluyendo NaN/None/strings) a float seguro."""
+    try:
+        if val is None or pd.isna(val):
+            return default
+        s = str(val).strip()
+        if not s:
+            return default
+        return float(s)
+    except (ValueError, TypeError):
+        return default
+
+
+def safe_int(val, default=1):
+    """Convierte valores arbitrarios (incluyendo NaN/None/strings) a int seguro."""
+    try:
+        if val is None or pd.isna(val):
+            return default
+        s = str(val).strip()
+        if not s:
+            return default
+        return int(float(s))
+    except (ValueError, TypeError):
+        return default
+
+
+def es_pago_deuda(categoria, concepto=""):
+    """Determina si un movimiento de gastos corresponde a un abono/pago de deuda."""
+    cat = str(categoria or "").strip().lower()
+    conc = str(concepto or "").strip().lower()
+    return cat == "pago deuda/terceros" or conc.startswith("abono a deuda:")
+
+
 def format_cop(val):
     """Formato contable COP con signo correcto (-$50.000)."""
     try:
@@ -1081,7 +1119,7 @@ def format_historial_pagos(pagos_list):
 
 
 def limpiar_abonos_duplicados_db():
-    """Limpia abonos duplicados históricos en `cuentas_por_pagar` y `gastos_mensuales`."""
+    """Limpia abonos duplicados históricos en `cuentas_por_pagar` y `gastos_mensuales` preservando comprobantes."""
     try:
         with engine.begin() as conn:
             if db_type == "postgres":
@@ -1111,23 +1149,44 @@ def limpiar_abonos_duplicados_db():
                     """), {"abo": nuevo_abo, "est": nuevo_est, "hist": nuevo_hist, "id": int(d_id)})
 
                 c_base = f"Abono a deuda: {str(concepto).strip()} (Origen: {str(mes_orig).strip()})"
+                # Preservar comprobantes existentes antes de limpiar duplicados
+                comp_rows = conn.execute(text("""
+                    SELECT fecha, monto, comprobante FROM gastos_mensuales
+                    WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c))
+                      AND comprobante IS NOT NULL AND length(comprobante) > 5
+                """), {"c": c_base}).fetchall()
+                comp_map = {}
+                for cf, cm, ccomp in comp_rows:
+                    clave_c = (str(cf).strip(), round(abs(float(cm or 0.0)), 2))
+                    if clave_c not in comp_map:
+                        comp_map[clave_c] = ccomp
+
                 conn.execute(text("DELETE FROM gastos_mensuales WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c));"), {"c": c_base})
                 if pagos_unicos:
                     conn.execute(text("""
-                        INSERT INTO gastos_mensuales (fecha, concepto, monto, categoria)
-                        VALUES (:f, :c, :m, 'Pago Deuda/Terceros');
-                    """), [{"f": f_p, "c": c_base, "m": -abs(m_p)} for f_p, m_p in pagos_unicos])
+                        INSERT INTO gastos_mensuales (fecha, concepto, monto, categoria, comprobante)
+                        VALUES (:f, :c, :m, 'Pago Deuda/Terceros', :comp);
+                    """), [
+                        {
+                            "f": f_p,
+                            "c": c_base,
+                            "m": -abs(m_p),
+                            "comp": comp_map.get((str(f_p).strip(), round(abs(m_p), 2)), "")
+                        }
+                        for f_p, m_p in pagos_unicos
+                    ])
 
             gastos_deuda = conn.execute(text("""
-                SELECT id, fecha, LOWER(TRIM(concepto)) as c_norm, ROUND(CAST(monto AS numeric), 2) as m_norm
+                SELECT id, fecha, LOWER(TRIM(concepto)) as c_norm, ROUND(CAST(monto AS numeric), 2) as m_norm,
+                       CASE WHEN comprobante IS NOT NULL AND length(comprobante) > 5 THEN 1 ELSE 0 END as has_comp
                 FROM gastos_mensuales
                 WHERE categoria = 'Pago Deuda/Terceros' OR LOWER(concepto) LIKE 'abono a deuda:%'
-                ORDER BY id ASC
+                ORDER BY has_comp DESC, id ASC
             """)).fetchall()
 
             vistos_gastos = set()
             ids_borrar = []
-            for gid, gfecha, gconc, gmonto in gastos_deuda:
+            for gid, gfecha, gconc, gmonto, _has_comp in gastos_deuda:
                 key = (str(gfecha).strip(), str(gconc), float(gmonto or 0.0))
                 if key in vistos_gastos:
                     ids_borrar.append({"id": int(gid)})
@@ -1335,8 +1394,8 @@ def decode_comprobante_json(comp_str):
 
 def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte=None):
     c_df = df_cierres.copy() if not df_cierres.empty else pd.DataFrame(columns=['fecha', 'total'])
-    g_df = df_gastos.copy() if not df_gastos.empty else pd.DataFrame(columns=['fecha', 'monto'])
-    d_df = df_deudas.copy() if not df_deudas.empty else pd.DataFrame(columns=['monto_total', 'monto_abonado', 'estado'])
+    g_df = df_gastos.copy() if not df_gastos.empty else pd.DataFrame(columns=['fecha', 'monto', 'categoria', 'concepto'])
+    d_df = df_deudas.copy() if not df_deudas.empty else pd.DataFrame(columns=['mes_origen', 'monto_total', 'monto_abonado', 'estado'])
 
     if not c_df.empty:
         c_df['mes_año'] = pd.to_datetime(c_df['fecha'], errors='coerce').dt.strftime('%Y-%m')
@@ -1346,24 +1405,37 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
     if not g_df.empty:
         g_df['mes_año'] = pd.to_datetime(g_df['fecha'], errors='coerce').dt.strftime('%Y-%m')
         g_df['monto_abs'] = g_df['monto'].abs()
+        cat_col = g_df['categoria'] if 'categoria' in g_df.columns else pd.Series([""] * len(g_df), index=g_df.index)
+        conc_col = g_df['concepto'] if 'concepto' in g_df.columns else pd.Series([""] * len(g_df), index=g_df.index)
+        g_df['es_deuda'] = [es_pago_deuda(cat, conc) for cat, conc in zip(cat_col, conc_col)]
     else:
         g_df['mes_año'] = pd.Series(dtype=str)
         g_df['monto_abs'] = pd.Series(dtype=float)
+        g_df['es_deuda'] = pd.Series(dtype=bool)
 
     ing_m = c_df.groupby('mes_año')['total'].sum().reset_index().rename(columns={'total': 'Ingresos'}) if not c_df.empty else pd.DataFrame(columns=['mes_año', 'Ingresos'])
     gas_m = g_df.groupby('mes_año')['monto_abs'].sum().reset_index().rename(columns={'monto_abs': 'Gastos'}) if not g_df.empty else pd.DataFrame(columns=['mes_año', 'Gastos'])
+    gas_op_m = g_df[~g_df['es_deuda']].groupby('mes_año')['monto_abs'].sum().reset_index().rename(columns={'monto_abs': 'Gastos_Op'}) if not g_df.empty else pd.DataFrame(columns=['mes_año', 'Gastos_Op'])
+    gas_deu_m = g_df[g_df['es_deuda']].groupby('mes_año')['monto_abs'].sum().reset_index().rename(columns={'monto_abs': 'Pagos_Deuda'}) if not g_df.empty else pd.DataFrame(columns=['mes_año', 'Pagos_Deuda'])
 
-    df_mensual = pd.merge(ing_m, gas_m, on='mes_año', how='outer').fillna(0.0).sort_values('mes_año')
+    df_mensual = pd.merge(ing_m, gas_m, on='mes_año', how='outer')
+    df_mensual = pd.merge(df_mensual, gas_op_m, on='mes_año', how='left')
+    df_mensual = pd.merge(df_mensual, gas_deu_m, on='mes_año', how='left')
+    df_mensual = df_mensual.fillna(0.0).sort_values('mes_año')
     if not df_mensual.empty:
         df_mensual['Flujo_Mes'] = df_mensual['Ingresos'] - df_mensual['Gastos']
+        df_mensual['Resultado_Operativo'] = df_mensual['Ingresos'] - df_mensual['Gastos_Op']
         df_mensual['Positivo_Mes'] = df_mensual['Flujo_Mes'].clip(lower=0.0)
         df_mensual['Acum_Meses_Positivos'] = df_mensual['Positivo_Mes'].cumsum()
         df_mensual['Ahorro_Acumulado_Global'] = df_mensual['Flujo_Mes'].cumsum()
     else:
-        df_mensual = pd.DataFrame(columns=['mes_año', 'Ingresos', 'Gastos', 'Flujo_Mes', 'Positivo_Mes', 'Acum_Meses_Positivos', 'Ahorro_Acumulado_Global'])
+        df_mensual = pd.DataFrame(columns=['mes_año', 'Ingresos', 'Gastos', 'Gastos_Op', 'Pagos_Deuda', 'Flujo_Mes', 'Resultado_Operativo', 'Positivo_Mes', 'Acum_Meses_Positivos', 'Ahorro_Acumulado_Global'])
 
     ingresos_totales = float(c_df['total'].sum()) if not c_df.empty else 0.0
     gastos_totales = float(g_df['monto_abs'].sum()) if not g_df.empty else 0.0
+    gastos_operativos_total = float(g_df[~g_df['es_deuda']]['monto_abs'].sum()) if not g_df.empty else 0.0
+    pagos_deuda_total = float(g_df[g_df['es_deuda']]['monto_abs'].sum()) if not g_df.empty else 0.0
+    margen_operativo_global_pct = ((ingresos_totales - gastos_operativos_total) / ingresos_totales * 100.0) if ingresos_totales > 0 else 0.0
     balance_bruto_total = ingresos_totales - gastos_totales
 
     meses_pos_all = df_mensual[df_mensual['Flujo_Mes'] > 0] if not df_mensual.empty else pd.DataFrame()
@@ -1371,16 +1443,28 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
     cant_meses_positivos_global = int(len(meses_pos_all))
 
     deudas_pendientes_total = 0.0
+    deudas_pendientes_corte = 0.0
+    deuda_nueva_mes = 0.0
     if not d_df.empty:
+        d_df['mes_norm'] = d_df['mes_origen'].astype(str).str.strip() if 'mes_origen' in d_df.columns else ""
         pend_df = d_df[d_df['estado'] != 'Saldada'].copy()
         if not pend_df.empty:
-            deudas_pendientes_total = float((pend_df['monto_total'].astype(float) - pend_df['monto_abonado'].astype(float)).clip(lower=0).sum())
+            pend_df['saldo_pend'] = (pend_df['monto_total'].astype(float) - pend_df['monto_abonado'].astype(float)).clip(lower=0)
+            deudas_pendientes_total = float(pend_df['saldo_pend'].sum())
+            if mes_corte:
+                deudas_pendientes_corte = float(pend_df[pend_df['mes_norm'] <= mes_corte]['saldo_pend'].sum())
+            else:
+                deudas_pendientes_corte = deudas_pendientes_total
+        if mes_corte:
+            deuda_nueva_mes = float(d_df[d_df['mes_norm'] == mes_corte]['monto_total'].astype(float).sum())
 
     balance_neto_con_deudas = balance_bruto_total - deudas_pendientes_total
 
     saldo_anterior = 0.0
     ingresos_mes = 0.0
     gastos_mes = 0.0
+    gastos_operativos_mes = 0.0
+    pagos_deuda_mes = 0.0
     total_meses_positivos_corte = total_meses_positivos_global
     cant_meses_positivos_corte = cant_meses_positivos_global
 
@@ -1390,7 +1474,10 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
         saldo_anterior = ing_prev - gas_prev
 
         ingresos_mes = float(c_df[c_df['mes_año'] == mes_corte]['total'].sum()) if not c_df.empty else 0.0
-        gastos_mes = float(g_df[g_df['mes_año'] == mes_corte]['monto_abs'].sum()) if not g_df.empty else 0.0
+        g_mes_df = g_df[g_df['mes_año'] == mes_corte] if not g_df.empty else pd.DataFrame()
+        gastos_mes = float(g_mes_df['monto_abs'].sum()) if not g_mes_df.empty else 0.0
+        gastos_operativos_mes = float(g_mes_df[~g_mes_df['es_deuda']]['monto_abs'].sum()) if not g_mes_df.empty else 0.0
+        pagos_deuda_mes = float(g_mes_df[g_mes_df['es_deuda']]['monto_abs'].sum()) if not g_mes_df.empty else 0.0
 
         df_hasta_corte = df_mensual[df_mensual['mes_año'] <= mes_corte] if not df_mensual.empty else pd.DataFrame()
         meses_pos_corte = df_hasta_corte[df_hasta_corte['Flujo_Mes'] > 0] if not df_hasta_corte.empty else pd.DataFrame()
@@ -1398,17 +1485,30 @@ def calcular_resumen_balance_general(df_cierres, df_gastos, df_deudas, mes_corte
         cant_meses_positivos_corte = int(len(meses_pos_corte))
 
     flujo_mes = ingresos_mes - gastos_mes
+    resultado_operativo_mes = ingresos_mes - gastos_operativos_mes
+    margen_operativo_mes_pct = (resultado_operativo_mes / ingresos_mes * 100.0) if ingresos_mes > 0 else 0.0
     acumulado_al_cierre_mes = saldo_anterior + flujo_mes
+    balance_neto_al_corte = acumulado_al_cierre_mes - deudas_pendientes_corte
 
     return {
         "ingresos_totales": ingresos_totales,
         "gastos_totales": gastos_totales,
+        "gastos_operativos_total": gastos_operativos_total,
+        "pagos_deuda_total": pagos_deuda_total,
+        "margen_operativo_global_pct": margen_operativo_global_pct,
         "balance_bruto_total": balance_bruto_total,
         "deudas_pendientes_total": deudas_pendientes_total,
+        "deudas_pendientes_corte": deudas_pendientes_corte,
+        "deuda_nueva_mes": deuda_nueva_mes,
         "balance_neto_con_deudas": balance_neto_con_deudas,
+        "balance_neto_al_corte": balance_neto_al_corte,
         "saldo_anterior": saldo_anterior,
         "ingresos_mes": ingresos_mes,
         "gastos_mes": gastos_mes,
+        "gastos_operativos_mes": gastos_operativos_mes,
+        "pagos_deuda_mes": pagos_deuda_mes,
+        "resultado_operativo_mes": resultado_operativo_mes,
+        "margen_operativo_mes_pct": margen_operativo_mes_pct,
         "flujo_mes": flujo_mes,
         "acumulado_al_cierre_mes": acumulado_al_cierre_mes,
         "total_meses_positivos_global": total_meses_positivos_global,
@@ -1436,7 +1536,7 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
     cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.HexColor('#1e1e24'))
     header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.white)
 
-    story.append(Paragraph(f"Papelería Salexito — Recuento Mensual ({mes_nombre})", title_style))
+    story.append(Paragraph(f"Papelería Salexito — Recuento Mensual ({pdf_esc(mes_nombre)})", title_style))
     story.append(Paragraph("Reporte consolidado de caja y liquidez", subtitle_style))
 
     summary_data = [
@@ -1459,9 +1559,10 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
     story.append(Paragraph("Recuento Diario de Caja", h2_style))
     daily_rows = [[Paragraph("Fecha", header_cell), Paragraph("Efectivo", header_cell), Paragraph("Nequi", header_cell), Paragraph("Daviplata / Banco", header_cell), Paragraph("Total Día", header_cell)]]
     for _, r in df_cierres_mes.iterrows():
+        dav_ban = safe_float(r.get('daviplata', 0)) + safe_float(r.get('banco', 0))
         daily_rows.append([
-            Paragraph(str(r['fecha']), cell_style), Paragraph(format_cop(r['efectivo']), cell_style),
-            Paragraph(format_cop(r['nequi']), cell_style), Paragraph(format_cop(r['daviplata']), cell_style),
+            Paragraph(pdf_esc(r['fecha']), cell_style), Paragraph(format_cop(r['efectivo']), cell_style),
+            Paragraph(format_cop(r['nequi']), cell_style), Paragraph(format_cop(dav_ban), cell_style),
             Paragraph(format_cop(r['total']), cell_bold)
         ])
     daily_rows.append([
@@ -1488,7 +1589,7 @@ def generate_pdf_report(mes_nombre, df_cierres_mes, df_gastos_mes, tot_efectivo,
         story.append(Paragraph("Gastos Mensuales y Compras", h2_style))
         gastos_rows = [[Paragraph("Fecha", header_cell), Paragraph("Concepto", header_cell), Paragraph("Monto ($)", header_cell)]]
         for _, r in df_gastos_mes.iterrows():
-            gastos_rows.append([Paragraph(str(r['fecha']), cell_style), Paragraph(str(r['concepto']), cell_style), Paragraph(format_cop(abs(r['monto'])), cell_bold)])
+            gastos_rows.append([Paragraph(pdf_esc(r['fecha']), cell_style), Paragraph(pdf_esc(r['concepto']), cell_style), Paragraph(format_cop(abs(r['monto'])), cell_bold)])
         gastos_rows.append([Paragraph("TOTAL GASTOS", header_cell), Paragraph("", header_cell), Paragraph(format_cop(tot_gastos), header_cell)])
         t_gastos = Table(gastos_rows, colWidths=[110, 290, 140])
         t_gastos.setStyle(TableStyle([
@@ -1520,7 +1621,7 @@ def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_fi
     cell_bold = ParagraphStyle('CellB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.HexColor('#1e1e24'))
     header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, textColor=colors.white)
 
-    story.append(Paragraph(f"Papelería Salexito — Presupuesto ({mes_nombre})", title_style))
+    story.append(Paragraph(f"Papelería Salexito — Presupuesto ({pdf_esc(mes_nombre)})", title_style))
     story.append(Paragraph("Planeación y ejecución presupuestal", subtitle_style))
 
     summary_data = [
@@ -1553,7 +1654,7 @@ def generate_pdf_presupuesto(mes_nombre, df_presupuesto, total_inicial, total_fi
         v_fin = float(r['valor_final']) if pd.notna(r['valor_final']) else 0.0
         diff = v_fin - v_ini
         budget_rows.append([
-            Paragraph(str(r['concepto']), cell_style),
+            Paragraph(pdf_esc(r['concepto']), cell_style),
             Paragraph(format_cop(v_ini), cell_style),
             Paragraph(format_cop(v_fin), cell_style),
             Paragraph(format_cop(diff), cell_bold)
@@ -1599,7 +1700,7 @@ def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
     header_cell = ParagraphStyle('HCell', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, textColor=colors.white)
 
     story.append(Paragraph("Papelería Salexito — Cuentas por Pagar", title_style))
-    story.append(Paragraph(f"Filtro aplicado: {filtro_desc} | Generado: {date.today().strftime('%Y-%m-%d')}", subtitle_style))
+    story.append(Paragraph(f"Filtro aplicado: {pdf_esc(filtro_desc)} | Generado: {date.today().strftime('%Y-%m-%d')}", subtitle_style))
 
     tot_global = float(df_deudas['monto_total'].astype(float).sum()) if not df_deudas.empty else 0.0
     tot_abonado_global = float(df_deudas['monto_abonado'].astype(float).sum()) if not df_deudas.empty else 0.0
@@ -1640,13 +1741,13 @@ def generate_pdf_deudas(df_deudas, filtro_desc="Todas las obligaciones"):
         hist = str(r['historial_pagos']) if pd.notna(r['historial_pagos']) and str(r['historial_pagos']).strip() else "Sin abonos"
 
         table_data.append([
-            Paragraph(str(r['mes_origen']), cell_style),
-            Paragraph(str(r['concepto']), cell_style),
+            Paragraph(pdf_esc(r['mes_origen']), cell_style),
+            Paragraph(pdf_esc(r['concepto']), cell_style),
             Paragraph(format_cop(total), cell_style),
             Paragraph(format_cop(abonado), cell_style),
             Paragraph(format_cop(pendiente), cell_bold),
-            Paragraph(hist, cell_style),
-            Paragraph(str(r['estado']), cell_bold)
+            Paragraph(pdf_esc(hist), cell_style),
+            Paragraph(pdf_esc(r['estado']), cell_bold)
         ])
 
     table_data.append([
@@ -1688,7 +1789,7 @@ def clean_date(val, filename_date=None):
             return datetime.strptime(val_str, fmt).strftime("%Y-%m-%d")
         except ValueError:
             pass
-    match = re.search(r'(\d{1,2})[/\-](\d{1,2})\d*[/\-](\d{4})', val_str)
+    match = re.search(r'(\d{1,2})[/\-](\d{1,2})[/\-](\d{4})', val_str)
     if match:
         d, m, y = match.groups()
         try:
@@ -1716,8 +1817,19 @@ def parse_daily_excel(uploaded_file):
     col_gastos = header.index('GASTOS') if 'GASTOS' in header else 6
     col_saldo = header.index('SALDO') if 'SALDO' in header else 7
 
-    filename_date_match = re.search(r'(\d{2}-\d{2}-\d{4})', uploaded_file.name)
-    filename_date = datetime.strptime(filename_date_match.group(1), "%d-%m-%Y").strftime("%Y-%m-%d") if filename_date_match else None
+    filename_date = None
+    m_dmy = re.search(r'(\d{2})[-_](\d{2})[-_](\d{4})', uploaded_file.name)
+    m_ymd = re.search(r'(\d{4})[-_](\d{2})[-_](\d{2})', uploaded_file.name)
+    if m_ymd:
+        try:
+            filename_date = datetime.strptime(f"{m_ymd.group(1)}-{m_ymd.group(2)}-{m_ymd.group(3)}", "%Y-%m-%d").strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    elif m_dmy:
+        try:
+            filename_date = datetime.strptime(f"{m_dmy.group(1)}-{m_dmy.group(2)}-{m_dmy.group(3)}", "%d-%m-%Y").strftime("%Y-%m-%d")
+        except ValueError:
+            pass
 
     extracted_date = None
     transactions = []
@@ -1732,19 +1844,15 @@ def parse_daily_excel(uploaded_file):
         if row[col_fecha] and not extracted_date:
             extracted_date = clean_date(row[col_fecha], filename_date)
         concepto = str(row[col_concepto]).strip() if row[col_concepto] else ''
-        try:
-            cant = int(float(str(row[col_cantidad]).strip())) if row[col_cantidad] else 1
-        except Exception:
-            cant = 1
-
-        ingreso = float(row[col_ingreso]) if row[col_ingreso] else 0.0
-        gastos = float(row[col_gastos]) if row[col_gastos] else 0.0
-        saldo = float(row[col_saldo]) if row[col_saldo] else 0.0
+        cant = safe_int(row[col_cantidad], default=1)
+        ingreso = safe_float(row[col_ingreso], default=0.0)
+        gastos = safe_float(row[col_gastos], default=0.0)
+        saldo = safe_float(row[col_saldo], default=0.0)
 
         transactions.append({
             'concepto': concepto,
             'cantidad': cant,
-            'codigo': int(float(str(code).strip())) if str(code).strip().replace('.', '', 1).isdigit() else 1,
+            'codigo': safe_int(code, default=1),
             'ingreso': ingreso,
             'gastos': gastos,
             'saldo': saldo
@@ -1888,19 +1996,27 @@ if current_page == "Recuento Mensual":
                 df_gastos['mes_año'] = pd.to_datetime(df_gastos['fecha']).dt.strftime('%Y-%m')
                 df_g_mes = df_gastos[df_gastos['mes_año'] == mes_sel].sort_values('fecha', ascending=True).copy()
                 tot_gastos_grandes = float(df_g_mes['monto'].abs().sum())
+                df_g_mes['es_deuda'] = [es_pago_deuda(cat, conc) for cat, conc in zip(df_g_mes['categoria'], df_g_mes['concepto'])]
+                tot_gastos_operativos = float(df_g_mes[~df_g_mes['es_deuda']]['monto'].abs().sum())
+                tot_abonos_deuda = float(df_g_mes[df_g_mes['es_deuda']]['monto'].abs().sum())
             else:
                 df_g_mes = pd.DataFrame()
                 tot_gastos_grandes = 0.0
+                tot_gastos_operativos = 0.0
+                tot_abonos_deuda = 0.0
 
             liquidez_neta = tot_caja - tot_gastos_grandes
+            resultado_operativo = tot_caja - tot_gastos_operativos
+            margen_op_pct = (resultado_operativo / tot_caja * 100.0) if tot_caja > 0 else 0.0
 
             with col_m2:
                 st.markdown(
                     f'<div style="display:flex; gap:8px; flex-wrap:wrap; padding-bottom:6px;">'
                     f'<span class="sx-card-badge badge-neutral">{len(df_c_mes)} cierres diarios</span>'
-                    f'<span class="sx-card-badge badge-coral">{len(df_g_mes)} gastos registrados</span>'
+                    f'<span class="sx-card-badge badge-yellow">Operativos: {format_cop(tot_gastos_operativos)}</span>'
+                    f'<span class="sx-card-badge badge-coral">Abonos deuda: {format_cop(tot_abonos_deuda)}</span>'
                     f'<span class="sx-card-badge badge-{"green" if liquidez_neta >= 0 else "coral"}">'
-                    f'{"Superávit" if liquidez_neta >= 0 else "Déficit"} del período</span>'
+                    f'Margen op.: {margen_op_pct:.1f}%</span>'
                     f'</div>',
                     unsafe_allow_html=True
                 )
@@ -2051,24 +2167,38 @@ elif current_page == "Cargar Caja":
                 col_btn_save, _ = st.columns([1.8, 3.2])
                 with col_btn_save:
                     if st.button("Guardar e integrar en caja mensual", type="primary", use_container_width=True):
-                        eff = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 1))
-                        dav = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 2))
-                        neq = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 3))
-                        ban = float(sum(row['ingreso'] - row['gastos'] for _, row in df_edited.iterrows() if row['codigo'] == 4))
-                        tot = eff + dav + neq + ban
-
-                        trans_payload = [
-                            {
+                        trans_payload = []
+                        eff = dav = neq = ban = 0.0
+                        for _, row in df_edited.iterrows():
+                            conc_raw = row.get('concepto')
+                            ing_val = safe_float(row.get('ingreso'), 0.0)
+                            gas_val = safe_float(row.get('gastos'), 0.0)
+                            if (conc_raw is None or pd.isna(conc_raw) or not str(conc_raw).strip()) and ing_val == 0.0 and gas_val == 0.0:
+                                continue
+                            cod_val = safe_int(row.get('codigo'), 1)
+                            if cod_val not in (1, 2, 3, 4):
+                                cod_val = 1
+                            cant_val = safe_int(row.get('cantidad'), 1)
+                            sal_val = safe_float(row.get('saldo'), 0.0)
+                            neto = ing_val - gas_val
+                            if cod_val == 1:
+                                eff += neto
+                            elif cod_val == 2:
+                                dav += neto
+                            elif cod_val == 3:
+                                neq += neto
+                            elif cod_val == 4:
+                                ban += neto
+                            trans_payload.append({
                                 "fecha": fecha_str,
-                                "concepto": str(row['concepto']),
-                                "cantidad": int(row['cantidad']),
-                                "codigo": int(row['codigo']),
-                                "ingreso": float(row['ingreso']),
-                                "gastos": float(row['gastos']),
-                                "saldo": float(row['saldo'])
-                            }
-                            for _, row in df_edited.iterrows()
-                        ]
+                                "concepto": str(conc_raw).strip() if (conc_raw is not None and pd.notna(conc_raw)) else "",
+                                "cantidad": cant_val,
+                                "codigo": cod_val,
+                                "ingreso": ing_val,
+                                "gastos": gas_val,
+                                "saldo": sal_val
+                            })
+                        tot = eff + dav + neq + ban
 
                         with engine.begin() as conn:
                             if db_type == "postgres":
@@ -2154,13 +2284,49 @@ elif current_page == "Gastos y Balance":
             "sub": "Sin descontar deudas"
         },
         {
-            "label": "Balance neto real",
-            "value": format_cop(bal["balance_neto_con_deudas"]),
-            "accent": "slate" if bal['balance_neto_con_deudas'] >= 0 else "rose",
-            "value_color": "#1e1e24" if bal['balance_neto_con_deudas'] >= 0 else "#be123c",
-            "sub": f"Deudas: -{format_cop(bal['deudas_pendientes_total'])}"
+            "label": "Balance neto al corte",
+            "value": format_cop(bal["balance_neto_al_corte"]),
+            "accent": "slate" if bal['balance_neto_al_corte'] >= 0 else "rose",
+            "value_color": "#1e1e24" if bal['balance_neto_al_corte'] >= 0 else "#be123c",
+            "sub": f"Deudas al corte: -{format_cop(bal['deudas_pendientes_corte'])}"
         }
     ], cols_class="kpi-grid-5")
+
+    render_kpi_grid([
+        {
+            "label": f"Gasto operativo ({mes_balance_sel})",
+            "value": format_cop(bal["gastos_operativos_mes"]),
+            "accent": "yellow",
+            "sub": f"Resultado op.: {format_cop(bal['resultado_operativo_mes'])} ({bal['margen_operativo_mes_pct']:.1f}%)"
+        },
+        {
+            "label": f"Deuda vieja pagada ({mes_balance_sel})",
+            "value": format_cop(bal["pagos_deuda_mes"]),
+            "accent": "green",
+            "sub": "Abonos sincronizados desde Cuentas por Pagar"
+        },
+        {
+            "label": f"Deuda nueva adquirida ({mes_balance_sel})",
+            "value": format_cop(bal["deuda_nueva_mes"]),
+            "accent": "coral" if bal["deuda_nueva_mes"] > 0 else "slate",
+            "value_color": "#be123c" if bal["deuda_nueva_mes"] > 0 else "#15803d",
+            "sub": "Obligaciones con mes de origen en este período"
+        }
+    ], cols_class="kpi-grid-3")
+
+    with st.expander(f"📋 Resumen rápido de cierre para WhatsApp ({mes_balance_sel})"):
+        resumen_wa = (
+            f"📊 *Cierre Papelería Salexito — {mes_balance_sel}*\n"
+            f"• Ventas/Ingresos caja: {format_cop(bal['ingresos_mes'])}\n"
+            f"• Gastos operativos: {format_cop(bal['gastos_operativos_mes'])}\n"
+            f"• Resultado operativo: {format_cop(bal['resultado_operativo_mes'])} ({bal['margen_operativo_mes_pct']:.1f}%)\n"
+            f"• Deuda vieja pagada: {format_cop(bal['pagos_deuda_mes'])}\n"
+            f"• Deuda nueva adquirida: {format_cop(bal['deuda_nueva_mes'])}\n"
+            f"• Flujo de caja del mes: {format_cop(bal['flujo_mes'])}\n"
+            f"• Balance neto al corte (desc. deudas): {format_cop(bal['balance_neto_al_corte'])}"
+        )
+        st.caption("Copia y pega este resumen para llevar el control mensual desde WhatsApp.")
+        st.code(resumen_wa, language=None)
 
     df_m_corte = bal["df_mensual"]
     if not df_m_corte.empty:
@@ -2222,6 +2388,11 @@ elif current_page == "Gastos y Balance":
             submitted = st.form_submit_button("Registrar gasto mensual", type="primary")
 
             if submitted and monto_gasto is not None and monto_gasto > 0 and concepto_gasto.strip():
+                conc_upper = concepto_gasto.upper().strip()
+                if "SALDO NEGATIVO" in conc_upper:
+                    st.warning("Regla contable: evita registrar 'SALDO NEGATIVO' como gasto doble. Si el mes quedó en negativo o se cubrió con préstamo, regístralo en 'Cuentas por Pagar'.")
+                if categoria_gasto == "Pago Deuda/Terceros":
+                    st.info("Tip: los abonos registrados desde 'Cuentas por Pagar' se sincronizan automáticamente aquí para evitar duplicados.")
                 comprobante_json = encode_file_to_json(uploaded_comprobante)
                 with engine.begin() as conn:
                     conn.execute(text("""
@@ -2229,7 +2400,7 @@ elif current_page == "Gastos y Balance":
                         VALUES (:fecha, :concepto, :monto, :categoria, :comprobante);
                     """), {
                         "fecha": fecha_gasto.strftime("%Y-%m-%d"),
-                        "concepto": concepto_gasto.upper().strip(),
+                        "concepto": conc_upper,
                         "monto": -abs(float(monto_gasto)),
                         "categoria": categoria_gasto,
                         "comprobante": comprobante_json
@@ -2291,15 +2462,17 @@ elif current_page == "Gastos y Balance":
                 ], cols_class="kpi-grid-1")
 
             st.write("")
+            df_gastos_filtrado = df_gastos_filtrado.copy()
+            df_gastos_filtrado['monto_abs'] = df_gastos_filtrado['monto'].abs()
             df_gastos_edited = st.data_editor(
-                df_gastos_filtrado[['id', 'fecha', 'concepto', 'monto', 'categoria', 'tiene_comprobante_str']],
+                df_gastos_filtrado[['id', 'fecha', 'concepto', 'monto_abs', 'categoria', 'tiene_comprobante_str']],
                 num_rows="dynamic",
                 use_container_width=True,
                 column_config={
                     "id": st.column_config.NumberColumn("ID", disabled=True),
                     "fecha": st.column_config.TextColumn("Fecha (AAAA-MM-DD)", required=True),
                     "concepto": st.column_config.TextColumn("Concepto / Proveedor", required=True),
-                    "monto": st.column_config.NumberColumn("Monto ($)", format="$%d", required=True),
+                    "monto_abs": st.column_config.NumberColumn("Monto ($)", format="$%d", min_value=0.0, required=True),
                     "categoria": st.column_config.SelectboxColumn("Categoría", options=["Arriendo", "Servicios (Agua/Luz/Gas)", "Internet/Teléfono", "Mercancía/Proveedores", "Pago Deuda/Terceros", "Otro"], required=True),
                     "tiene_comprobante_str": st.column_config.TextColumn("Comprobante", disabled=True)
                 },
@@ -2318,9 +2491,7 @@ elif current_page == "Gastos y Balance":
                     inserts_list = []
                     for _, r in df_gastos_edited.iterrows():
                         g_id = r['id']
-                        m_val = float(r['monto']) if pd.notna(r['monto']) else 0.0
-                        if m_val > 0:
-                            m_val = -m_val
+                        m_val = -abs(safe_float(r.get('monto_abs'), 0.0))
 
                         if pd.notna(g_id):
                             updates_list.append({
@@ -2330,7 +2501,7 @@ elif current_page == "Gastos y Balance":
                                 "categoria": str(r['categoria']).strip(),
                                 "id": int(g_id)
                             })
-                        else:
+                        elif str(r.get('concepto', '')).strip():
                             inserts_list.append({
                                 "fecha": str(r['fecha']).strip(),
                                 "concepto": str(r['concepto']).upper().strip(),
@@ -2518,7 +2689,7 @@ elif current_page == "Balance y Métricas":
             "label": "Ingresos históricos",
             "value": format_cop(bal_global["ingresos_totales"]),
             "accent": "coral",
-            "sub": f"Gastos: {format_cop(bal_global['gastos_totales'])}"
+            "sub": f"Gastos op.: {format_cop(bal_global['gastos_operativos_total'])} · Margen: {bal_global['margen_operativo_global_pct']:.1f}%"
         },
         {
             "label": "Acum. meses positivos",
@@ -2530,7 +2701,7 @@ elif current_page == "Balance y Métricas":
             "label": "Balance sin deudas",
             "value": format_cop(bal_global["balance_bruto_total"]),
             "accent": "green" if bal_global['balance_bruto_total'] >= 0 else "rose",
-            "sub": "Arrastre neto acumulado"
+            "sub": f"Abonos deuda: {format_cop(bal_global['pagos_deuda_total'])}"
         },
         {
             "label": "Deudas pendientes",
@@ -2568,7 +2739,8 @@ elif current_page == "Balance y Métricas":
                     df_cat_sum = df_gastos_m.assign(monto_abs=df_gastos_m['monto'].abs()).groupby('categoria')['monto_abs'].sum().reset_index()
                     palette_salexito = ['#ff5a52', '#ffd54f', '#1e1e24', '#15803d', '#fb923c', '#94a3b8']
                     fig_pie = px.pie(df_cat_sum, values='monto_abs', names='categoria', hole=0.58, color_discrete_sequence=palette_salexito)
-                    fig_pie.update_traces(textposition='inside', textinfo='percent', textfont=dict(color='#ffffff', size=11))
+                    dark_text_colors = ['#1e1e24' if palette_salexito[i % len(palette_salexito)] in ('#ffd54f', '#94a3b8', '#fb923c') else '#ffffff' for i in range(len(df_cat_sum))]
+                    fig_pie.update_traces(textposition='inside', textinfo='percent', textfont=dict(color=dark_text_colors, size=11, family="Plus Jakarta Sans, Inter, sans-serif"))
                     apply_chart_theme(fig_pie, height=340, legend_top=False)
                     fig_pie.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.05, xanchor="center", x=0.5, font=dict(size=11)))
                     st.plotly_chart(fig_pie, use_container_width=True)
@@ -2731,7 +2903,8 @@ elif current_page == "Histórico":
 # VISTA 6: CUENTAS POR PAGAR (FILTROS AVANZADOS, PDF FILTRADO Y ZERO DUPLICADOS)
 # =============================================================================
 elif current_page == "Cuentas por Pagar":
-    with st.expander("➕ Registrar nueva deuda"):
+    with st.expander("➕ Registrar nueva deuda (incluye préstamos o saldo faltante del mes)"):
+        st.caption("Si un mes no alcanzó para pagar arriendo o servicios, o alguien prestó plata para cubrirlo, regístralo aquí (no como 'SALDO NEGATIVO' en gastos) para evitar doble conteo.")
         with st.form("form_nueva_deuda", clear_on_submit=True):
             c_d1, c_d2, c_d3 = st.columns(3)
             with c_d1:
@@ -3002,19 +3175,33 @@ elif current_page == "Cuentas por Pagar":
                             v_est = "Saldada" if v_abo >= (v_tot - 0.01) and v_tot > 0 else "Pendiente"
 
                             c_nuevo = f"Abono a deuda: {conc_norm} (Origen: {mes_norm})"
-
+                            # Preservar comprobantes antes de reemplazar los abonos en gastos_mensuales
+                            comp_map = {}
+                            conceptos_buscar = [c_nuevo]
                             if pd.notna(r['id']):
                                 old_row = df_deudas[df_deudas['id'] == int(r['id'])].iloc[0]
                                 c_anterior = f"Abono a deuda: {str(old_row['concepto']).strip()} (Origen: {str(old_row['mes_origen']).strip()})"
-                                conn.execute(text("DELETE FROM gastos_mensuales WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c));"), {"c": c_anterior})
+                                if c_anterior.lower() != c_nuevo.lower():
+                                    conceptos_buscar.append(c_anterior)
 
-                            conn.execute(text("DELETE FROM gastos_mensuales WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c));"), {"c": c_nuevo})
+                            for c_busq in conceptos_buscar:
+                                c_rows = conn.execute(text("""
+                                    SELECT fecha, monto, comprobante FROM gastos_mensuales
+                                    WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c))
+                                      AND comprobante IS NOT NULL AND length(comprobante) > 5
+                                """), {"c": c_busq}).fetchall()
+                                for cf, cm, ccomp in c_rows:
+                                    k_c = (str(cf).strip(), round(abs(float(cm or 0.0)), 2))
+                                    if k_c not in comp_map:
+                                        comp_map[k_c] = ccomp
+                                conn.execute(text("DELETE FROM gastos_mensuales WHERE LOWER(TRIM(concepto)) = LOWER(TRIM(:c));"), {"c": c_busq})
 
                             for f_str, m_val in pagos_unicos:
                                 gastos_a_insertar.append({
                                     "f": f_str,
                                     "c": c_nuevo,
-                                    "m": -abs(m_val)
+                                    "m": -abs(m_val),
+                                    "comp": comp_map.get((str(f_str).strip(), round(abs(m_val), 2)), "")
                                 })
 
                             if pd.notna(r['id']):
@@ -3046,8 +3233,8 @@ elif current_page == "Cuentas por Pagar":
 
                         if gastos_a_insertar:
                             conn.execute(text("""
-                                INSERT INTO gastos_mensuales (fecha, concepto, monto, categoria)
-                                VALUES (:f, :c, :m, 'Pago Deuda/Terceros');
+                                INSERT INTO gastos_mensuales (fecha, concepto, monto, categoria, comprobante)
+                                VALUES (:f, :c, :m, 'Pago Deuda/Terceros', :comp);
                             """), gastos_a_insertar)
 
                     st.cache_data.clear()
